@@ -1,5 +1,6 @@
-import { useState, type SubmitEvent } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { saveSession, getDashboardPathByRole } from "../auth/auth.js";
 import "./registration.css";
 
 const labelClass = "mt-[18px] mb-2 block text-sm font-bold";
@@ -10,14 +11,38 @@ const inputClass =
 const toggleClass =
     "absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer border-0 bg-transparent p-0 font-[inherit] text-xs text-brand-link";
 
+function formatRegistrationError(status, result) {
+  if (status === 409) {
+    return result?.message || "This email is already registered.";
+  }
+
+  const baseMessage =
+      result?.message ||
+      result?.detail ||
+      "Could not create account. Please try again.";
+
+  if (Array.isArray(result?.errors) && result.errors.length > 0) {
+    return `${baseMessage}: ${result.errors.join(" | ")}`;
+  }
+
+  if (result?.errors && typeof result.errors === "object") {
+    const details = Object.values(result.errors).filter(Boolean).join(" | ");
+    if (details) return `${baseMessage}: ${details}`;
+  }
+
+  return baseMessage;
+}
+
 export default function Registration() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
-  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+  async function handleSubmit(event) {
     event.preventDefault();
+    if (loading) return;
 
     const data = new FormData(event.currentTarget);
     const fullName = String(data.get("fullName") ?? "").trim();
@@ -32,24 +57,40 @@ export default function Registration() {
     }
 
     setError("");
+    setLoading(true);
 
     try {
       const response = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({ fullName, phone, email, password }),
       });
 
       const result = await response.json().catch(() => null);
 
       if (!response.ok) {
-        setError(
-            response.status === 409
-                ? "This email is already registered."
-                : result?.message ||
-                result?.detail ||
-                "Could not create account. Please try again."
+        setError(formatRegistrationError(response.status, result));
+        return;
+      }
+
+      const token = result?.accessToken ?? result?.token;
+      if (token) {
+        const id = result?.personId ?? result?.id ?? null;
+        saveSession(
+            {
+              ...result,
+              id,
+              name: fullName,
+              fullName,
+              email,
+              role: "CUSTOMER",
+              cafeteriaId: null,
+              token,
+            },
+            false
         );
+        navigate(getDashboardPathByRole("CUSTOMER"), { replace: true });
         return;
       }
 
@@ -59,6 +100,8 @@ export default function Registration() {
       });
     } catch {
       setError("Cannot reach the server. Please try again.");
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -186,9 +229,10 @@ export default function Registration() {
 
             <button
                 type="submit"
-                className="h-13 w-full cursor-pointer rounded-xl border-0 bg-brand font-[inherit] font-bold text-white hover:bg-brand-dark"
+                disabled={loading}
+                className="h-13 w-full cursor-pointer rounded-xl border-0 bg-brand font-[inherit] font-bold text-white hover:bg-brand-dark disabled:cursor-wait disabled:opacity-70"
             >
-              Create account
+              {loading ? "Creating account..." : "Create account"}
             </button>
           </form>
 
