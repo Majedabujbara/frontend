@@ -1,14 +1,13 @@
-import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { logout as signOut } from "../auth/auth.js";
+import { useEffect } from "react";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
+import {
+  logout as signOut,
+  getCurrentUser,
+  getUserRole,
+  isAuthenticated,
+} from "../auth/auth.js";
+import { wipeSessionAndRedirect } from "../auth/RouteGuards.jsx";
 import "./dashboard.css";
-
-const initialUsers = [
-  { id: 1, firstName: "Sarah", email: "sarah.johnson@example.com", status: "Active" },
-  { id: 2, firstName: "Ahmad", email: "ahmad.khalil@example.com", status: "Active" },
-  { id: 3, firstName: "Lina", email: "lina.haddad@example.com", status: "Active" },
-  { id: 4, firstName: "Omar", email: "omar.nasser@example.com", status: "Active" },
-];
 
 function Icon({ name }) {
   const props = {
@@ -24,88 +23,96 @@ function Icon({ name }) {
   };
 
   if (name === "home") {
-    return <svg {...props}><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1z" /></svg>;
+    return (
+        <svg {...props}>
+          <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1z" />
+        </svg>
+    );
+  }
+
+  if (name === "cafeteria") {
+    return (
+        <svg {...props}>
+          <path d="M17 8h1a4 4 0 1 1 0 8h-1" />
+          <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z" />
+          <line x1="6" y1="2" x2="6" y2="4" />
+          <line x1="10" y1="2" x2="10" y2="4" />
+          <line x1="14" y1="2" x2="14" y2="4" />
+        </svg>
+    );
   }
 
   if (name === "users") {
-    return <svg {...props}><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="10" cy="7" r="4" /><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg>;
-  }
-
-  if (name === "search") {
-    return <svg {...props}><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>;
-  }
-
-  if (name === "view") {
-    return <svg {...props}><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>;
-  }
-
-  if (name === "edit") {
-    return <svg {...props}><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z" /></svg>;
-  }
-
-  if (name === "delete") {
-    return <svg {...props}><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6" /></svg>;
+    return (
+        <svg {...props}>
+          <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+          <circle cx="10" cy="7" r="4" />
+          <path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg>
+    );
   }
 
   return null;
 }
 
-const initial = (name) => name.trim().slice(0, 1).toUpperCase();
+const NAV_BY_ROLE = {
+  ADMIN: [
+    { label: "Overview", path: "/admin/dashboard", icon: "home" },
+    { label: "Cafeterias", path: "/admin/cafeterias", icon: "cafeteria" },
+    { label: "Employees", path: "/admin/employees", icon: "users" },
+  ],
+  EMPLOYEE: [
+    { label: "My Cafeteria", path: "/employee/dashboard", icon: "cafeteria" },
+  ],
+  CUSTOMER: [
+    { label: "Cafeterias", path: "/customer/dashboard", icon: "cafeteria" },
+  ],
+};
+
+const ROLE_TITLES = {
+  ADMIN: "Administrator",
+  EMPLOYEE: "Cafeteria Staff",
+  CUSTOMER: "Customer",
+};
 
 export default function Dashboard() {
-  const navigate = useNavigate();
-  const [users, setUsers] = useState(initialUsers);
-  const [query, setQuery] = useState("");
-  const [page, setPage] = useState("Users");
-  const [modal, setModal] = useState(null);
-  const [notice, setNotice] = useState("");
+  const location = useLocation();
+  const user = getCurrentUser();
+  const role = getUserRole() || "CUSTOMER";
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return users.filter((user) =>
-        `${user.firstName} ${user.email}`.toLowerCase().includes(q)
-    );
-  }, [users, query]);
-
-  function toast(text) {
-    setNotice(text);
-    window.setTimeout(() => setNotice(""), 2200);
-  }
-
-  function saveUser(event) {
-    event.preventDefault();
-
-    const data = new FormData(event.currentTarget);
-    const firstName = String(data.get("firstName")).trim();
-    const email = String(data.get("email")).trim();
-
-    if (modal.user) {
-      setUsers((rows) =>
-          rows.map((user) =>
-              user.id === modal.user.id ? { ...user, firstName, email } : user
-          )
-      );
-      toast("User information updated");
-    } else {
-      setUsers((rows) => [
-        { id: Date.now(), firstName, email, status: "Active" },
-        ...rows,
-      ]);
-      toast("User added");
+  useEffect(() => {
+    if (!isAuthenticated()) {
+      wipeSessionAndRedirect();
+      return;
     }
 
-    setModal(null);
+    /** @param {PageTransitionEvent} event */
+    const handlePageShow = (event) => {
+      if (event.persisted || !isAuthenticated()) {
+        wipeSessionAndRedirect();
+      }
+    };
+
+    window.addEventListener("pageshow", handlePageShow);
+    return () => window.removeEventListener("pageshow", handlePageShow);
+  }, [location.pathname]);
+
+  if (!isAuthenticated()) {
+    return null;
   }
 
-  function logout() {
-    signOut();
-    navigate("/", { replace: true });
-  }
+  const navItems = NAV_BY_ROLE[role] || [];
+  const activeNav = navItems.find((item) =>
+      location.pathname.startsWith(item.path)
+  );
 
-  function deleteUser() {
-    setUsers((rows) => rows.filter((user) => user.id !== modal.user.id));
-    setModal(null);
-    toast("User deleted");
+  const displayName =
+      user?.name || user?.fullName || user?.email?.split("@")[0] || "User";
+  const initials = displayName.trim().slice(0, 2).toUpperCase();
+
+  async function handleLogout() {
+    await signOut();
+    wipeSessionAndRedirect();
   }
 
   return (
@@ -119,31 +126,38 @@ export default function Dashboard() {
           <p className="dashboard-nav-label">MENU</p>
 
           <nav className="dashboard-nav" aria-label="Main navigation">
-            {["Home", "Users"].map((item) => (
-                <button
-                    key={item}
-                    className={`dashboard-nav-item ${
-                        page === item ? "is-active" : ""
-                    }`}
-                    onClick={() => setPage(item)}
+            {navItems.map((item) => (
+                <NavLink
+                    key={item.path}
+                    to={item.path}
+                    style={{ textDecoration: "none" }}
+                    className={({ isActive }) =>
+                        `dashboard-nav-item ${isActive ? "is-active" : ""}`
+                    }
                 >
-                  <Icon name={item.toLowerCase()} />
-                  {item}
-                </button>
+                  <Icon name={item.icon} />
+                  {item.label}
+                </NavLink>
             ))}
           </nav>
 
           <div className="dashboard-sidebar-bottom">
             <div className="dashboard-help">
               <strong>Need a hand?</strong>
-              <span>Manage your account and users from this dashboard.</span>
+              <span>
+              {role === "ADMIN"
+                  ? "Manage university cafeterias and staff assignments."
+                  : role === "EMPLOYEE"
+                      ? "View details for your assigned cafeteria."
+                      : "Browse available campus cafeterias."}
+            </span>
             </div>
 
             <div className="dashboard-profile">
-              <span className="dashboard-avatar">AD</span>
+              <span className="dashboard-avatar">{initials}</span>
               <span>
-              <strong>Admin User</strong>
-              <small>Administrator</small>
+              <strong>{displayName}</strong>
+              <small>{ROLE_TITLES[role] || role}</small>
             </span>
             </div>
           </div>
@@ -152,309 +166,22 @@ export default function Dashboard() {
         <main className="dashboard-main">
           <header className="dashboard-topbar">
             <div className="dashboard-breadcrumb">
-              Dashboard <span>/</span> <strong>{page}</strong>
+              Dashboard <span>/</span>{" "}
+              <strong>{activeNav?.label || "Home"}</strong>
             </div>
 
             <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              <button className="dashboard-secondary" onClick={logout}>
+              <button className="dashboard-secondary" onClick={handleLogout}>
                 Log out
               </button>
-              <div className="dashboard-admin-avatar">AD</div>
+              <div className="dashboard-admin-avatar" title={displayName}>
+                {initials}
+              </div>
             </div>
           </header>
 
-          {page === "Users" ? (
-              <>
-                <div className="dashboard-heading">
-                  <div>
-                    <span className="dashboard-eyebrow">LUQMATNA ADMIN</span>
-                    <h1>User management</h1>
-                    <p>View and manage everyone who has joined Luqmatna.</p>
-                  </div>
-                </div>
-
-                <section className="dashboard-table-card">
-                  <div className="dashboard-table-header">
-                    <div>
-                      <h2>All users</h2>
-                      <p>A list of registered Luqmatna users</p>
-                    </div>
-
-                    <label className="dashboard-search">
-                      <Icon name="search" />
-                      <input
-                          value={query}
-                          onChange={(event) => setQuery(event.target.value)}
-                          placeholder="Search users..."
-                          aria-label="Search users"
-                      />
-                    </label>
-                  </div>
-
-                  <div className="dashboard-table-scroll">
-                    <table className="dashboard-table">
-                      <thead>
-                      <tr>
-                        <th>First name</th>
-                        <th>Email address</th>
-                        <th>Status</th>
-                        <th>Actions</th>
-                      </tr>
-                      </thead>
-
-                      <tbody>
-                      {filtered.length ? (
-                          filtered.map((user) => (
-                              <tr key={user.id}>
-                                <td>
-                            <span className="dashboard-user">
-                              <span className="dashboard-avatar">
-                                {initial(user.firstName)}
-                              </span>
-                              <strong>{user.firstName}</strong>
-                            </span>
-                                </td>
-
-                                <td>{user.email}</td>
-
-                                <td>
-                            <span className="dashboard-status">
-                              {user.status}
-                            </span>
-                                </td>
-
-                                <td>
-                                  <div className="dashboard-actions">
-                                    <button
-                                        className="dashboard-action"
-                                        title="Show user"
-                                        aria-label={`Show ${user.firstName}`}
-                                        onClick={() =>
-                                            setModal({ type: "show", user })
-                                        }
-                                    >
-                                      <Icon name="view" />
-                                    </button>
-
-                                    <button
-                                        className="dashboard-action"
-                                        title="Edit user"
-                                        aria-label={`Edit ${user.firstName}`}
-                                        onClick={() =>
-                                            setModal({ type: "edit", user })
-                                        }
-                                    >
-                                      <Icon name="edit" />
-                                    </button>
-
-                                    <button
-                                        className="dashboard-action is-delete"
-                                        title="Delete user"
-                                        aria-label={`Delete ${user.firstName}`}
-                                        onClick={() =>
-                                            setModal({ type: "delete", user })
-                                        }
-                                    >
-                                      <Icon name="delete" />
-                                    </button>
-                                  </div>
-                                </td>
-                              </tr>
-                          ))
-                      ) : (
-                          <tr>
-                            <td className="dashboard-empty" colSpan="4">
-                              No users found.
-                            </td>
-                          </tr>
-                      )}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  <div className="dashboard-table-footer">
-                    Showing {filtered.length} of {users.length} users
-                  </div>
-                </section>
-              </>
-          ) : (
-              <>
-                <div className="dashboard-heading">
-                  <div>
-                    <span className="dashboard-eyebrow">LUQMATNA ADMIN</span>
-                    <h1>Home</h1>
-                    <p>Welcome to your Luqmatna dashboard.</p>
-                  </div>
-                </div>
-
-                <section className="dashboard-home-card">
-                  <h2>Welcome back, Admin</h2>
-                  <p>
-                    Use the Users page to view registered users and manage their
-                    information.
-                  </p>
-                  <button
-                      className="dashboard-primary"
-                      onClick={() => setPage("Users")}
-                  >
-                    Go to users
-                  </button>
-                </section>
-              </>
-          )}
+          <Outlet />
         </main>
-
-        {modal && (
-            <div
-                className="dashboard-overlay"
-                onMouseDown={(event) => {
-                  if (event.target === event.currentTarget) setModal(null);
-                }}
-            >
-              <section className="dashboard-modal" role="dialog" aria-modal="true">
-                <header className="dashboard-modal-header">
-                  <div>
-                    <h2>
-                      {modal.type === "show"
-                          ? "User details"
-                          : modal.type === "delete"
-                              ? "Delete user"
-                              : "Edit user"}
-                    </h2>
-                    <p>
-                      {modal.type === "show"
-                          ? "Account information"
-                          : modal.type === "delete"
-                              ? "This action cannot be undone."
-                              : "Enter the user's information below."}
-                    </p>
-                  </div>
-
-                  <button
-                      className="dashboard-close"
-                      aria-label="Close"
-                      onClick={() => setModal(null)}
-                  >
-                    ×
-                  </button>
-                </header>
-
-                {modal.type === "show" && (
-                    <>
-                      <div className="dashboard-modal-body">
-                        <div className="dashboard-detail-user">
-                    <span className="dashboard-avatar">
-                      {initial(modal.user.firstName)}
-                    </span>
-                          <div>
-                            <strong>{modal.user.firstName}</strong>
-                            <small>{modal.user.email}</small>
-                          </div>
-                        </div>
-
-                        <div className="dashboard-detail-row">
-                          <span>First name</span>
-                          <strong>{modal.user.firstName}</strong>
-                        </div>
-
-                        <div className="dashboard-detail-row">
-                          <span>Email address</span>
-                          <strong>{modal.user.email}</strong>
-                        </div>
-                      </div>
-
-                      <div className="dashboard-modal-footer">
-                        <button
-                            className="dashboard-secondary"
-                            onClick={() => setModal(null)}
-                        >
-                          Close
-                        </button>
-                      </div>
-                    </>
-                )}
-
-                {modal.type === "edit" && (
-                    <form className="dashboard-modal-body" onSubmit={saveUser}>
-                      <label className="dashboard-field">
-                        First name
-                        <input
-                            name="firstName"
-                            defaultValue={modal.user?.firstName ?? ""}
-                            required
-                        />
-                      </label>
-
-                      <label className="dashboard-field">
-                        Email address
-                        <input
-                            name="email"
-                            type="email"
-                            defaultValue={modal.user?.email ?? ""}
-                            required
-                        />
-                      </label>
-
-                      <label className="dashboard-field">
-                        Password
-                        <input
-                            name="password"
-                            type="password"
-                            placeholder="Leave blank to keep current password"
-                        />
-                        <small>The current password is not shown.</small>
-                      </label>
-
-                      <div className="dashboard-modal-footer">
-                        <button
-                            type="button"
-                            className="dashboard-secondary"
-                            onClick={() => setModal(null)}
-                        >
-                          Cancel
-                        </button>
-                        <button type="submit" className="dashboard-primary">
-                          Save changes
-                        </button>
-                      </div>
-                    </form>
-                )}
-
-                {modal.type === "delete" && (
-                    <>
-                      <div className="dashboard-modal-body">
-                        <p className="dashboard-confirm-copy">
-                          Are you sure you want to delete{" "}
-                          <strong>{modal.user.firstName}</strong>? Their account will
-                          be removed from this list.
-                        </p>
-                      </div>
-
-                      <div className="dashboard-modal-footer">
-                        <button
-                            className="dashboard-secondary"
-                            onClick={() => setModal(null)}
-                        >
-                          Cancel
-                        </button>
-                        <button
-                            className="dashboard-danger"
-                            onClick={deleteUser}
-                        >
-                          Delete user
-                        </button>
-                      </div>
-                    </>
-                )}
-              </section>
-            </div>
-        )}
-
-        {notice && (
-            <div className="dashboard-toast" role="status">
-              {notice}
-            </div>
-        )}
       </div>
   );
 }

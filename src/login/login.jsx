@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { login, saveSession } from "../auth/auth.js";
+import { login, saveSession, getDashboardPathByRole } from "../auth/auth.js";
 import "./login.css";
 
 export default function Login() {
@@ -9,7 +9,8 @@ export default function Login() {
 
   const [email, setEmail] = useState(
       typeof location.state?.email === "string" ? location.state.email : ""
-  );  const [password, setPassword] = useState("");
+  );
+  const [password, setPassword] = useState("");
 
   const [remember, setRemember] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -36,9 +37,10 @@ export default function Login() {
     try {
       const data = await login(email.trim(), password);
       saveSession(data, remember);
-      navigate("/dashboard", { replace: true });
+      navigate(getDashboardPathByRole(data.role), { replace: true });
     } catch (err) {
       setError(err.message);
+    } finally {
       setLoading(false);
     }
   }
