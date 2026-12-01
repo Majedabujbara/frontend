@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { getUserRole, getDashboardPathByRole } from "../auth/auth.js";
+import { getUserRole, getDashboardPathByRole } from "../auth/auth.ts";
 import "./dashboard.css";
 
 export default function UnauthorizedPage() {

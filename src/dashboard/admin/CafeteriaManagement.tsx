@@ -1,38 +1,23 @@
-import { useEffect, useMemo, useState } from "react";
-import { cafeteriaService } from "../../api/cafeteriaService.js";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { cafeteriaService } from "../../api/cafeteriaService.ts";
+import { getErrorMessage } from "../../api/apiClient.ts";
+import type { Cafeteria } from "../../types/api.ts";
+import { formatDate } from "../../utils/format.ts";
 
-/**
- * @typedef {Object} Cafeteria
- * @property {number=} cafeteriaId
- * @property {number=} id
- * @property {string} name
- * @property {string} phone
- * @property {string=} createdAt
- */
-
-function getCafId(caf) {
-    return caf?.cafeteriaId ?? caf?.id;
-}
-
-function formatDate(value) {
-    if (!value) return "—";
-    const parsed = new Date(value);
-    return Number.isNaN(parsed.getTime())
-        ? String(value)
-        : parsed.toLocaleDateString();
-}
+type ModalState =
+    | { type: "create"; item?: undefined }
+    | { type: "edit" | "details" | "delete"; item: Cafeteria };
 
 export default function CafeteriaManagement() {
-    /** @type {[Cafeteria[], Function]} */
-    const [cafeterias, setCafeterias] = useState([]);
+    const [cafeterias, setCafeterias] = useState<Cafeteria[]>([]);
     const [query, setQuery] = useState("");
     const [loading, setLoading] = useState(true);
-    const [modal, setModal] = useState(null);
+    const [modal, setModal] = useState<ModalState | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [notice, setNotice] = useState("");
     const [error, setError] = useState("");
 
-    function toast(text) {
+    function toast(text: string) {
         setNotice(text);
         window.setTimeout(() => setNotice(""), 2400);
     }
@@ -44,7 +29,7 @@ export default function CafeteriaManagement() {
             setCafeterias(Array.isArray(data) ? data : []);
             setError("");
         } catch (err) {
-            setError(err.message);
+            setError(getErrorMessage(err));
         } finally {
             setLoading(false);
         }
@@ -61,7 +46,7 @@ export default function CafeteriaManagement() {
                 setError("");
             } catch (err) {
                 if (!active) return;
-                setError(err.message);
+                setError(getErrorMessage(err));
             } finally {
                 if (active) setLoading(false);
             }
@@ -75,14 +60,14 @@ export default function CafeteriaManagement() {
     const filtered = useMemo(() => {
         const q = query.trim().toLowerCase();
         return cafeterias.filter((c) =>
-            `${c.name ?? ""} ${c.phone ?? ""} ${getCafId(c) ?? ""}`
+            `${c.name ?? ""} ${c.phone ?? ""} ${c.cafeteriaId ?? ""}`
                 .toLowerCase()
                 .includes(q)
         );
     }, [cafeterias, query]);
 
-    async function openDetailsModal(caf) {
-        const id = getCafId(caf);
+    async function openDetailsModal(caf: Cafeteria) {
+        const id = caf.cafeteriaId;
         setModal({ type: "details", item: caf });
         try {
             const fresh = await cafeteriaService.getCafeteriaById(id);
@@ -94,9 +79,9 @@ export default function CafeteriaManagement() {
         }
     }
 
-    async function handleSave(event) {
+    async function handleSave(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (submitting) return;
+        if (!modal || submitting) return;
 
         const formData = new FormData(event.currentTarget);
         const name = String(formData.get("name") ?? "").trim();
@@ -111,8 +96,8 @@ export default function CafeteriaManagement() {
         setError("");
 
         try {
-            if (modal.type === "edit" && modal.item) {
-                await cafeteriaService.updateCafeteria(getCafId(modal.item), {
+            if (modal.type === "edit") {
+                await cafeteriaService.updateCafeteria(modal.item.cafeteriaId, {
                     name,
                     phone,
                 });
@@ -124,7 +109,7 @@ export default function CafeteriaManagement() {
             setModal(null);
             await reloadCafeterias();
         } catch (err) {
-            setError(err.message);
+            setError(getErrorMessage(err));
         } finally {
             setSubmitting(false);
         }
@@ -136,13 +121,13 @@ export default function CafeteriaManagement() {
         setError("");
 
         try {
-            await cafeteriaService.deleteCafeteria(getCafId(modal.item));
+            await cafeteriaService.deleteCafeteria(modal.item.cafeteriaId);
             setModal(null);
             toast("Cafeteria deleted");
             await reloadCafeterias();
         } catch (err) {
             setModal(null);
-            setError(err.message);
+            setError(getErrorMessage(err));
         } finally {
             setSubmitting(false);
         }
@@ -216,13 +201,13 @@ export default function CafeteriaManagement() {
                         <tbody>
                         {loading ? (
                             <tr>
-                                <td className="dashboard-empty" colSpan="5">
+                                <td className="dashboard-empty" colSpan={5}>
                                     Loading cafeterias...
                                 </td>
                             </tr>
                         ) : filtered.length ? (
                             filtered.map((caf) => {
-                                const id = getCafId(caf);
+                                const id = caf.cafeteriaId;
                                 return (
                                     <tr key={id}>
                                         <td>#{id}</td>
@@ -264,7 +249,7 @@ export default function CafeteriaManagement() {
                             })
                         ) : (
                             <tr>
-                                <td className="dashboard-empty" colSpan="5">
+                                <td className="dashboard-empty" colSpan={5}>
                                     No cafeterias found.
                                 </td>
                             </tr>
@@ -319,7 +304,7 @@ export default function CafeteriaManagement() {
                                 <div className="dashboard-modal-body">
                                     <div className="dashboard-detail-row">
                                         <span>Cafeteria ID</span>
-                                        <strong>#{getCafId(modal.item)}</strong>
+                                        <strong>#{modal.item?.cafeteriaId}</strong>
                                     </div>
                                     <div className="dashboard-detail-row">
                                         <span>Cafeteria Name</span>
@@ -386,7 +371,7 @@ export default function CafeteriaManagement() {
                                         name="phone"
                                         type="tel"
                                         defaultValue={modal.item?.phone ?? ""}
-                                        placeholder="e.g. 065000002"
+                                        placeholder="e.g. 0791234567"
                                         required
                                     />
                                 </label>

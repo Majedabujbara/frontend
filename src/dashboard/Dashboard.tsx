@@ -1,16 +1,25 @@
-import { useEffect } from "react";
+import { useEffect, type SVGProps } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   logout as signOut,
   getCurrentUser,
   getUserRole,
   isAuthenticated,
-} from "../auth/auth.js";
-import { wipeSessionAndRedirect } from "../auth/RouteGuards.jsx";
+} from "../auth/auth.ts";
+import { wipeSessionAndRedirect } from "../auth/navigationGuard.ts";
+import type { Role } from "../types/api.ts";
 import "./dashboard.css";
 
-function Icon({ name }) {
-  const props = {
+type IconName = "home" | "cafeteria" | "users";
+
+interface NavItem {
+  label: string;
+  path: string;
+  icon: IconName;
+}
+
+function Icon({ name }: { name: IconName }) {
+  const props: SVGProps<SVGSVGElement> = {
     width: 18,
     height: 18,
     viewBox: "0 0 24 24",
@@ -55,7 +64,7 @@ function Icon({ name }) {
   return null;
 }
 
-const NAV_BY_ROLE = {
+const NAV_BY_ROLE: Record<Role, NavItem[]> = {
   ADMIN: [
     { label: "Overview", path: "/admin/dashboard", icon: "home" },
     { label: "Cafeterias", path: "/admin/cafeterias", icon: "cafeteria" },
@@ -69,7 +78,7 @@ const NAV_BY_ROLE = {
   ],
 };
 
-const ROLE_TITLES = {
+const ROLE_TITLES: Record<Role, string> = {
   ADMIN: "Administrator",
   EMPLOYEE: "Cafeteria Staff",
   CUSTOMER: "Customer",
@@ -78,7 +87,7 @@ const ROLE_TITLES = {
 export default function Dashboard() {
   const location = useLocation();
   const user = getCurrentUser();
-  const role = getUserRole() || "CUSTOMER";
+  const role: Role = getUserRole() || "CUSTOMER";
 
   useEffect(() => {
     if (!isAuthenticated()) {
@@ -86,8 +95,7 @@ export default function Dashboard() {
       return;
     }
 
-    /** @param {PageTransitionEvent} event */
-    const handlePageShow = (event) => {
+    const handlePageShow = (event: PageTransitionEvent) => {
       if (event.persisted || !isAuthenticated()) {
         wipeSessionAndRedirect();
       }

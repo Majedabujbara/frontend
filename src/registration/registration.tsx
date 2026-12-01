@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { saveSession, getDashboardPathByRole } from "../auth/auth.js";
+import type { ApiErrorResponse, RegisterRequest, RegisterResponse } from "../types/api.ts";
 import "./registration.css";
 
 const labelClass = "mt-[18px] mb-2 block text-sm font-bold";
@@ -11,7 +11,10 @@ const inputClass =
 const toggleClass =
     "absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer border-0 bg-transparent p-0 font-[inherit] text-xs text-brand-link";
 
-function formatRegistrationError(status, result) {
+function formatRegistrationError(
+    status: number,
+    result: (Partial<ApiErrorResponse> & { detail?: string; errors?: unknown }) | null
+): string {
   if (status === 409) {
     return result?.message || "This email is already registered.";
   }
@@ -26,7 +29,9 @@ function formatRegistrationError(status, result) {
   }
 
   if (result?.errors && typeof result.errors === "object") {
-    const details = Object.values(result.errors).filter(Boolean).join(" | ");
+    const details = Object.values(result.errors as Record<string, unknown>)
+        .filter(Boolean)
+        .join(" | ");
     if (details) return `${baseMessage}: ${details}`;
   }
 
@@ -40,7 +45,7 @@ export default function Registration() {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
-  async function handleSubmit(event) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (loading) return;
 
@@ -64,33 +69,16 @@ export default function Registration() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ fullName, phone, email, password }),
+        body: JSON.stringify({ fullName, phone, email, password } satisfies RegisterRequest),
       });
 
-      const result = await response.json().catch(() => null);
+      const result = (await response.json().catch(() => null)) as
+          | RegisterResponse
+          | ApiErrorResponse
+          | null;
 
       if (!response.ok) {
-        setError(formatRegistrationError(response.status, result));
-        return;
-      }
-
-      const token = result?.accessToken ?? result?.token;
-      if (token) {
-        const id = result?.personId ?? result?.id ?? null;
-        saveSession(
-            {
-              ...result,
-              id,
-              name: fullName,
-              fullName,
-              email,
-              role: "CUSTOMER",
-              cafeteriaId: null,
-              token,
-            },
-            false
-        );
-        navigate(getDashboardPathByRole("CUSTOMER"), { replace: true });
+        setError(formatRegistrationError(response.status, result as ApiErrorResponse | null));
         return;
       }
 

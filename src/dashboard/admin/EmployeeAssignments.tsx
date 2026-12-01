@@ -1,51 +1,20 @@
-import { useEffect, useMemo, useState } from "react";
-import { cafeteriaService } from "../../api/cafeteriaService.js";
-
-/**
- * @typedef {Object} CafeteriaRef
- * @property {number=} cafeteriaId
- * @property {number=} id
- * @property {string=} name
- * @property {string=} phone
- */
-
-/**
- * @typedef {Object} EmployeeItem
- * @property {number=} employeeId
- * @property {number=} personId
- * @property {number=} userId
- * @property {number=} id
- * @property {string=} fullName
- * @property {string=} name
- * @property {string} email
- * @property {CafeteriaRef=} cafeteria
- * @property {string=} cafeteriaName
- * @property {number=} cafeteriaId
- */
-
-function getEmpId(emp) {
-    return emp?.employeeId ?? emp?.personId ?? emp?.userId ?? emp?.id;
-}
-
-function getCafId(caf) {
-    return caf?.cafeteriaId ?? caf?.id;
-}
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { cafeteriaService } from "../../api/cafeteriaService.ts";
+import { getErrorMessage } from "../../api/apiClient.ts";
+import type { Cafeteria, EmployeeAssignment } from "../../types/api.ts";
 
 export default function EmployeeAssignments() {
-    /** @type {[EmployeeItem[], Function]} */
-    const [employees, setEmployees] = useState([]);
-    /** @type {[CafeteriaRef[], Function]} */
-    const [cafeterias, setCafeterias] = useState([]);
+    const [employees, setEmployees] = useState<EmployeeAssignment[]>([]);
+    const [cafeterias, setCafeterias] = useState<Cafeteria[]>([]);
     const [query, setQuery] = useState("");
     const [loading, setLoading] = useState(true);
-    /** @type {[EmployeeItem | null, Function]} */
-    const [assignModal, setAssignModal] = useState(null);
+    const [assignModal, setAssignModal] = useState<EmployeeAssignment | null>(null);
     const [selectedCafeteriaId, setSelectedCafeteriaId] = useState("");
     const [submitting, setSubmitting] = useState(false);
     const [notice, setNotice] = useState("");
     const [error, setError] = useState("");
 
-    function toast(text) {
+    function toast(text: string) {
         setNotice(text);
         window.setTimeout(() => setNotice(""), 2400);
     }
@@ -61,7 +30,7 @@ export default function EmployeeAssignments() {
             setCafeterias(Array.isArray(cafList) ? cafList : []);
             setError("");
         } catch (err) {
-            setError(err.message);
+            setError(getErrorMessage(err));
         } finally {
             setLoading(false);
         }
@@ -82,7 +51,7 @@ export default function EmployeeAssignments() {
             })
             .catch((err) => {
                 if (!active) return;
-                setError(err.message);
+                setError(getErrorMessage(err));
             })
             .finally(() => {
                 if (active) setLoading(false);
@@ -96,23 +65,20 @@ export default function EmployeeAssignments() {
     const filtered = useMemo(() => {
         const q = query.trim().toLowerCase();
         return employees.filter((emp) =>
-            `${emp.fullName ?? emp.name ?? ""} ${emp.email ?? ""} ${
-                emp.cafeteria?.name ?? emp.cafeteriaName ?? ""
-            }`
+            `${emp.name ?? ""} ${emp.email ?? ""} ${emp.cafeteria?.name ?? ""}`
                 .toLowerCase()
                 .includes(q)
         );
     }, [employees, query]);
 
-    function openAssignModal(emp) {
+    function openAssignModal(emp: EmployeeAssignment) {
         setError("");
         setAssignModal(emp);
-        const currentCafId =
-            emp.cafeteria?.cafeteriaId ?? emp.cafeteria?.id ?? emp.cafeteriaId ?? "";
+        const currentCafId = emp.cafeteria?.cafeteriaId ?? emp.cafeteriaId ?? "";
         setSelectedCafeteriaId(String(currentCafId));
     }
 
-    async function handleAssignSubmit(event) {
+    async function handleAssignSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         if (!assignModal || submitting) return;
 
@@ -127,13 +93,13 @@ export default function EmployeeAssignments() {
         try {
             await cafeteriaService.assignEmployee(
                 selectedCafeteriaId,
-                getEmpId(assignModal)
+                assignModal.id
             );
             toast("Employee reassigned successfully");
             setAssignModal(null);
             await reloadData();
         } catch (err) {
-            setError(err.message);
+            setError(getErrorMessage(err));
         } finally {
             setSubmitting(false);
         }
@@ -196,17 +162,16 @@ export default function EmployeeAssignments() {
                         <tbody>
                         {loading ? (
                             <tr>
-                                <td className="dashboard-empty" colSpan="4">
+                                <td className="dashboard-empty" colSpan={4}>
                                     Loading employees...
                                 </td>
                             </tr>
                         ) : filtered.length ? (
                             filtered.map((emp) => {
-                                const id = getEmpId(emp);
-                                const name = emp.fullName || emp.name || "Employee";
+                                const id = emp.id;
+                                const name = emp.name || "Employee";
                                 const assignedName =
                                     emp.cafeteria?.name ||
-                                    emp.cafeteriaName ||
                                     (emp.cafeteriaId != null
                                         ? `Cafeteria #${emp.cafeteriaId}`
                                         : null);
@@ -242,7 +207,7 @@ export default function EmployeeAssignments() {
                             })
                         ) : (
                             <tr>
-                                <td className="dashboard-empty" colSpan="4">
+                                <td className="dashboard-empty" colSpan={4}>
                                     No employees found.
                                 </td>
                             </tr>
@@ -269,7 +234,7 @@ export default function EmployeeAssignments() {
                                 <h2>Reassign Cafeteria</h2>
                                 <p>
                                     Select a cafeteria for{" "}
-                                    <strong>{assignModal.fullName || assignModal.name}</strong>
+                                    <strong>{assignModal.name}</strong>
                                 </p>
                             </div>
                             <button
@@ -304,7 +269,7 @@ export default function EmployeeAssignments() {
                                         -- Select Cafeteria --
                                     </option>
                                     {cafeterias.map((caf) => {
-                                        const cId = getCafId(caf);
+                                        const cId = caf.cafeteriaId;
                                         return (
                                             <option key={cId} value={cId}>
                                                 {caf.name} {caf.phone ? `(${caf.phone})` : ""}

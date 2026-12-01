@@ -1,19 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { cafeteriaService } from "../../api/cafeteriaService.js";
+import { cafeteriaService } from "../../api/cafeteriaService.ts";
+import { getErrorMessage } from "../../api/apiClient.ts";
+import type { Cafeteria } from "../../types/api.ts";
+import { formatDate } from "../../utils/format.ts";
 
-function getCafId(caf) {
-    return caf?.cafeteriaId ?? caf?.id;
-}
-
-function formatDate(value) {
-    if (!value) return "—";
-    const parsed = new Date(value);
-    return Number.isNaN(parsed.getTime())
-        ? String(value)
-        : parsed.toLocaleDateString();
-}
-
-function normalizeText(value) {
+function normalizeText(value: unknown): string {
     return String(value ?? "")
         .toLowerCase()
         .replace(/\s+/g, " ")
@@ -21,17 +12,17 @@ function normalizeText(value) {
 }
 
 export default function CustomerDashboard() {
-    const [cafeterias, setCafeterias] = useState([]);
+    const [cafeterias, setCafeterias] = useState<Cafeteria[]>([]);
     const [query, setQuery] = useState("");
     const [loading, setLoading] = useState(true);
-    const [selectedCafeteria, setSelectedCafeteria] = useState(null);
+    const [selectedCafeteria, setSelectedCafeteria] = useState<Cafeteria | null>(null);
     const [error, setError] = useState("");
 
     useEffect(() => {
         cafeteriaService
             .getAllCafeterias()
             .then((data) => setCafeterias(Array.isArray(data) ? data : []))
-            .catch((err) => setError(err.message))
+            .catch((err: unknown) => setError(getErrorMessage(err)))
             .finally(() => setLoading(false));
     }, []);
 
@@ -44,7 +35,7 @@ export default function CustomerDashboard() {
         return cafeterias.filter((c) => {
             const name = normalizeText(c.name);
             const phone = normalizeText(c.phone);
-            const id = normalizeText(getCafId(c));
+            const id = normalizeText(c.cafeteriaId);
             const combined = `${name} ${phone} ${id}`.trim();
 
             const matchesFullOrSubstring =
@@ -59,8 +50,8 @@ export default function CustomerDashboard() {
         });
     }, [cafeterias, query]);
 
-    async function handleViewDetails(caf) {
-        const id = getCafId(caf);
+    async function handleViewDetails(caf: Cafeteria) {
+        const id = caf.cafeteriaId;
         setSelectedCafeteria(caf);
         try {
             const fresh = await cafeteriaService.getCafeteriaById(id);
@@ -126,7 +117,7 @@ export default function CustomerDashboard() {
             ) : filtered.length ? (
                 <div className="customer-cafeteria-grid">
                     {filtered.map((caf) => {
-                        const id = getCafId(caf);
+                        const id = caf.cafeteriaId;
                         return (
                             <article key={id} className="customer-cafeteria-card">
                                 <div className="customer-cafeteria-top">
@@ -190,7 +181,7 @@ export default function CustomerDashboard() {
                         <div className="dashboard-modal-body">
                             <div className="dashboard-detail-row">
                                 <span>Cafeteria ID</span>
-                                <strong>#{getCafId(selectedCafeteria)}</strong>
+                                <strong>#{selectedCafeteria.cafeteriaId}</strong>
                             </div>
                             <div className="dashboard-detail-row">
                                 <span>Name</span>

@@ -1,19 +1,19 @@
 import { Navigate, Route, Routes } from "react-router-dom";
-import Login from "./login/login.jsx";
-import Registration from "./registration/registration.jsx";
-import Dashboard from "./dashboard/Dashboard.jsx";
-import UnauthorizedPage from "./dashboard/UnauthorizedPage.jsx";
-import AdminDashboard from "./dashboard/admin/AdminDashboard.jsx";
-import CafeteriaManagement from "./dashboard/admin/CafeteriaManagement.jsx";
-import EmployeeAssignments from "./dashboard/admin/EmployeeAssignments.jsx";
-import EmployeeDashboard from "./dashboard/employee/EmployeeDashboard.jsx";
-import CustomerDashboard from "./dashboard/customer/CustomerDashboard.jsx";
+import Login from "./login/login.tsx";
+import Registration from "./registration/registration.tsx";
+import Dashboard from "./dashboard/Dashboard.tsx";
+import UnauthorizedPage from "./dashboard/UnauthorizedPage.tsx";
+import AdminDashboard from "./dashboard/admin/AdminDashboard.tsx";
+import CafeteriaManagement from "./dashboard/admin/CafeteriaManagement.tsx";
+import EmployeeAssignments from "./dashboard/admin/EmployeeAssignments.tsx";
+import EmployeeDashboard from "./dashboard/employee/EmployeeDashboard.tsx";
+import CustomerDashboard from "./dashboard/customer/CustomerDashboard.tsx";
 import {
     ProtectedRoute,
     PublicRoute,
     RoleRoute,
-} from "./auth/RouteGuards.jsx";
-import { getUserRole, getDashboardPathByRole } from "./auth/auth.js";
+} from "./auth/RouteGuards.tsx";
+import { getUserRole, getDashboardPathByRole } from "./auth/auth.ts";
 
 function DashboardRedirect() {
     const role = getUserRole();

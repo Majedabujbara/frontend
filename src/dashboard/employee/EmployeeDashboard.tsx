@@ -1,18 +1,13 @@
 import { useEffect, useState } from "react";
-import { cafeteriaService } from "../../api/cafeteriaService.js";
-import { getCurrentUser } from "../../auth/auth.js";
-
-function formatDate(value) {
-    if (!value) return "—";
-    const parsed = new Date(value);
-    return Number.isNaN(parsed.getTime())
-        ? String(value)
-        : parsed.toLocaleDateString();
-}
+import { cafeteriaService } from "../../api/cafeteriaService.ts";
+import { getErrorMessage } from "../../api/apiClient.ts";
+import { getCurrentUser } from "../../auth/auth.ts";
+import type { Cafeteria } from "../../types/api.ts";
+import { formatDate } from "../../utils/format.ts";
 
 export default function EmployeeDashboard() {
     const user = getCurrentUser();
-    const [cafeteria, setCafeteria] = useState(null);
+    const [cafeteria, setCafeteria] = useState<Cafeteria | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
 
@@ -20,11 +15,11 @@ export default function EmployeeDashboard() {
         cafeteriaService
             .getMyCafeteria()
             .then((data) => setCafeteria(data))
-            .catch((err) => setError(err.message))
+            .catch((err: unknown) => setError(getErrorMessage(err)))
             .finally(() => setLoading(false));
     }, []);
 
-    const cafId = cafeteria?.cafeteriaId ?? cafeteria?.id ?? user?.cafeteriaId;
+    const cafId = cafeteria?.cafeteriaId ?? user?.cafeteriaId;
 
     return (
         <>

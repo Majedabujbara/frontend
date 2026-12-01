@@ -1,17 +1,18 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { cafeteriaService } from "../../api/cafeteriaService.js";
+import { cafeteriaService } from "../../api/cafeteriaService.ts";
+import type { Cafeteria, EmployeeAssignment } from "../../types/api.ts";
 
 export default function AdminDashboard() {
     const navigate = useNavigate();
-    const [cafeterias, setCafeterias] = useState([]);
-    const [employees, setEmployees] = useState([]);
+    const [cafeterias, setCafeterias] = useState<Cafeteria[]>([]);
+    const [employees, setEmployees] = useState<EmployeeAssignment[]>([]);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
         Promise.all([
-            cafeteriaService.getAllCafeterias().catch(() => []),
-            cafeteriaService.getEmployees().catch(() => []),
+            cafeteriaService.getAllCafeterias().catch((): Cafeteria[] => []),
+            cafeteriaService.getEmployees().catch((): EmployeeAssignment[] => []),
         ])
             .then(([cafList, empList]) => {
                 setCafeterias(Array.isArray(cafList) ? cafList : []);
@@ -21,7 +22,7 @@ export default function AdminDashboard() {
     }, []);
 
     const assignedCount = employees.filter(
-        (e) => e.cafeteria || e.cafeteriaId != null || e.cafeteriaName
+        (e) => e.cafeteria || e.cafeteriaId != null
     ).length;
 
     return (

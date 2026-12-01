@@ -1,14 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { login, saveSession, getDashboardPathByRole } from "../auth/auth.js";
+import { login, saveSession, getDashboardPathByRole } from "../auth/auth.ts";
+import { getErrorMessage } from "../api/apiClient.ts";
 import "./login.css";
+
+/** Router state passed from the registration page after a successful sign-up. */
+interface LoginLocationState {
+  accountCreated?: boolean;
+  email?: string;
+}
 
 export default function Login() {
   const location = useLocation();
+  const locationState = location.state as LoginLocationState | null;
   const navigate = useNavigate();
 
   const [email, setEmail] = useState(
-      typeof location.state?.email === "string" ? location.state.email : ""
+      typeof locationState?.email === "string" ? location.state.email : ""
   );
   const [password, setPassword] = useState("");
 
@@ -18,16 +26,16 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (!location.state?.accountCreated) return;
+    if (!locationState?.accountCreated) return;
 
     const timer = window.setTimeout(() => {
       navigate(location.pathname, { replace: true, state: null });
     }, 3000);
 
     return () => window.clearTimeout(timer);
-  }, [location.pathname, location.state, navigate]);
+  }, [location.pathname, locationState, navigate]);
 
-  async function handleSubmit(event) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (loading) return;
 
@@ -39,7 +47,7 @@ export default function Login() {
       saveSession(data, remember);
       navigate(getDashboardPathByRole(data.role), { replace: true });
     } catch (err) {
-      setError(err.message);
+      setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -51,7 +59,7 @@ export default function Login() {
 
   return (
       <main className="login-page">
-        {location.state?.accountCreated && (
+        {locationState?.accountCreated && (
             <div
                 role="status"
                 style={{
