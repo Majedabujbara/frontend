@@ -2,10 +2,12 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import Login from "./login/login.tsx";
 import Registration from "./registration/registration.tsx";
 import Dashboard from "./dashboard/Dashboard.tsx";
+import Profile from "./dashboard/Profile.tsx";
 import UnauthorizedPage from "./dashboard/UnauthorizedPage.tsx";
 import AdminDashboard from "./dashboard/admin/AdminDashboard.tsx";
 import CafeteriaManagement from "./dashboard/admin/CafeteriaManagement.tsx";
 import EmployeeAssignments from "./dashboard/admin/EmployeeAssignments.tsx";
+import CustomerManagement from "./dashboard/admin/CustomerManagement.tsx";
 import EmployeeDashboard from "./dashboard/employee/EmployeeDashboard.tsx";
 import CustomerDashboard from "./dashboard/customer/CustomerDashboard.tsx";
 import {
@@ -63,10 +65,13 @@ export default function App() {
                     </ProtectedRoute>
                 }
             >
+                <Route path="/profile" element={<Profile />} />
+
                 <Route element={<RoleRoute allowedRoles={["ADMIN"]} />}>
                     <Route path="/admin/dashboard" element={<AdminDashboard />} />
                     <Route path="/admin/cafeterias" element={<CafeteriaManagement />} />
                     <Route path="/admin/employees" element={<EmployeeAssignments />} />
+                    <Route path="/admin/customers" element={<CustomerManagement />} />
                     <Route
                         path="/admin/assignments"
                         element={<Navigate to="/admin/employees" replace />}

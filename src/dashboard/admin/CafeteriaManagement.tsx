@@ -6,16 +6,24 @@ import {
     updateCafeteria,
     type Cafeteria,
 } from "../../api/cafeteriaService.ts";
+import { logAdminAction } from "../../api/activityHistory.ts";
+import { getCurrentUser } from "../../auth/auth.ts";
 import { type ApiError } from "../../api/apiClient.ts";
+import DeleteConfirmBanner from "./DeleteConfirmBanner.tsx";
 import "../dashboard.css";
 
 export default function CafeteriaManagement() {
+    const user = getCurrentUser();
+    const adminName =
+        user?.name || user?.fullName || user?.email || "Admin";
+
     const [cafeterias, setCafeterias] = useState<Cafeteria[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
     const [submitting, setSubmitting] = useState<boolean>(false);
     const [error, setError] = useState<string>("");
     const [success, setSuccess] = useState<string>("");
 
+    const [selectedCaf, setSelectedCaf] = useState<Cafeteria | null>(null);
     const [editingId, setEditingId] = useState<number | null>(null);
     const [name, setName] = useState<string>("");
     const [phone, setPhone] = useState<string>("");
@@ -82,10 +90,32 @@ export default function CafeteriaManagement() {
             };
 
             if (editingId !== null) {
+                const previousCaf = cafeterias.find((c) => c.id === editingId);
                 await updateCafeteria(editingId, payload);
+
+                logAdminAction({
+                    category: "CAFETERIA",
+                    action: "Edit Cafeteria",
+                    targetName: trimmedName,
+                    details:
+                        previousCaf && previousCaf.name !== trimmedName
+                            ? `Renamed from "${previousCaf.name}" to "${trimmedName}" (Phone: ${trimmedPhone})`
+                            : `Updated cafeteria details (Phone: ${trimmedPhone})`,
+                    performedBy: adminName,
+                });
+
                 setSuccess("Cafeteria updated successfully.");
             } else {
                 await createCafeteria(payload);
+
+                logAdminAction({
+                    category: "CAFETERIA",
+                    action: "Create Cafeteria",
+                    targetName: trimmedName,
+                    details: `Created new cafeteria (Phone: ${trimmedPhone})`,
+                    performedBy: adminName,
+                });
+
                 setSuccess("Cafeteria created successfully.");
             }
 
@@ -102,12 +132,26 @@ export default function CafeteriaManagement() {
     async function handleConfirmDelete(): Promise<void> {
         if (!confirmDeleteCaf) return;
         const targetId = confirmDeleteCaf.id;
+        const targetName = confirmDeleteCaf.name;
+        const targetPhone = confirmDeleteCaf.phone;
 
         setError("");
         setSuccess("");
         try {
             await deleteCafeteria(targetId);
+
+            logAdminAction({
+                category: "CAFETERIA",
+                action: "Delete Cafeteria",
+                targetName,
+                details: `Deleted cafeteria #${targetId}${
+                    targetPhone ? ` (Phone: ${targetPhone})` : ""
+                }`,
+                performedBy: adminName,
+            });
+
             if (editingId === targetId) resetForm();
+            if (selectedCaf?.id === targetId) setSelectedCaf(null);
             setConfirmDeleteCaf(null);
             setSuccess("Cafeteria deleted successfully.");
             await fetchCafeterias();
@@ -131,7 +175,7 @@ export default function CafeteriaManagement() {
                 <span className="dashboard-eyebrow">CAFETERIAS</span>
                 <h2 className="dashboard-title">Cafeteria Management</h2>
                 <p className="dashboard-subtitle">
-                    Add new campus cafeterias, update contact info, or delete unassigned cafeterias.
+                    Add new campus cafeterias, view details, update contact info, or delete unassigned cafeterias.
                 </p>
 
                 {error && (
@@ -146,25 +190,38 @@ export default function CafeteriaManagement() {
                 )}
 
                 {confirmDeleteCaf && (
-                    <div role="alert" className="dashboard-alert dashboard-alert-error">
-                        <p style={{ margin: "0 0 10px" }}>
-                            Are you sure you want to delete{" "}
-                            <strong>{confirmDeleteCaf.name}</strong>? This action cannot be undone.
-                        </p>
-                        <div className="dashboard-actions-row">
-                            <button
-                                type="button"
-                                className="dashboard-primary"
-                                onClick={() => void handleConfirmDelete()}
-                            >
-                                Confirm Delete
-                            </button>
+                    <DeleteConfirmBanner
+                        itemName={confirmDeleteCaf.name}
+                        onConfirm={() => void handleConfirmDelete()}
+                        onCancel={() => setConfirmDeleteCaf(null)}
+                    />
+                )}
+
+                {selectedCaf && (
+                    <div className="dashboard-info-card" style={{ marginBottom: "18px" }}>
+                        <div className="dashboard-header-row">
+                            <div>
+                                <span className="dashboard-eyebrow">CAFETERIA DETAILS</span>
+                                <h3>{selectedCaf.name}</h3>
+                                <p>
+                                    <strong>ID:</strong> #{selectedCaf.id}
+                                </p>
+                                <p>
+                                    <strong>Phone:</strong> {selectedCaf.phone || "—"}
+                                </p>
+                                {selectedCaf.createdAt && (
+                                    <p>
+                                        <strong>Created:</strong>{" "}
+                                        {new Date(selectedCaf.createdAt).toLocaleDateString()}
+                                    </p>
+                                )}
+                            </div>
                             <button
                                 type="button"
                                 className="dashboard-secondary"
-                                onClick={() => setConfirmDeleteCaf(null)}
+                                onClick={() => setSelectedCaf(null)}
                             >
-                                Cancel
+                                Close
                             </button>
                         </div>
                     </div>
@@ -247,6 +304,13 @@ export default function CafeteriaManagement() {
                                             : "—"}
                                     </td>
                                     <td className="dashboard-row-actions">
+                                        <button
+                                            type="button"
+                                            className="dashboard-secondary"
+                                            onClick={() => setSelectedCaf(caf)}
+                                        >
+                                            Show
+                                        </button>
                                         <button
                                             type="button"
                                             className="dashboard-secondary"

@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
     logout as signOut,
     getCurrentUser,
@@ -65,6 +65,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
         { label: "Overview", path: "/admin/dashboard", icon: "home" },
         { label: "Cafeterias", path: "/admin/cafeterias", icon: "cafeteria" },
         { label: "Employees", path: "/admin/employees", icon: "users" },
+        { label: "Customers", path: "/admin/customers", icon: "users" },
     ],
     EMPLOYEE: [
         { label: "My Cafeteria", path: "/employee/dashboard", icon: "cafeteria" },
@@ -89,6 +90,7 @@ function normalizeRole(rawRole: unknown): UserRole {
 
 export default function Dashboard() {
     const location = useLocation();
+    const navigate = useNavigate();
     const user = getCurrentUser();
     const role: UserRole = normalizeRole(getUserRole());
 
@@ -116,6 +118,8 @@ export default function Dashboard() {
     const activeNav = navItems.find((item) =>
         location.pathname.startsWith(item.path)
     );
+    const currentLabel =
+        activeNav?.label || (location.pathname === "/profile" ? "Profile" : "Home");
 
     const displayName: string =
         user?.name || user?.fullName || user?.email?.split("@")[0] || "User";
@@ -156,20 +160,33 @@ export default function Dashboard() {
                     <div className="dashboard-help">
                         <strong>Need a hand?</strong>
                         <span>
-              {role === "ADMIN"
-                  ? "Manage university cafeterias and staff assignments."
-                  : role === "EMPLOYEE"
-                      ? "View details for your assigned cafeteria."
-                      : "Browse available campus cafeterias."}
-            </span>
+                            {role === "ADMIN"
+                                ? "Manage university cafeterias, staff, and customers."
+                                : role === "EMPLOYEE"
+                                    ? "View details for your assigned cafeteria."
+                                    : "Browse available campus cafeterias."}
+                        </span>
                     </div>
 
-                    <div className="dashboard-profile">
+                    <div
+                        className="dashboard-profile"
+                        onClick={() => navigate("/profile")}
+                        onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                navigate("/profile");
+                            }
+                        }}
+                        role="button"
+                        tabIndex={0}
+                        title="Open profile"
+                        style={{ cursor: "pointer" }}
+                    >
                         <span className="dashboard-avatar">{initials}</span>
                         <span>
-              <strong>{displayName}</strong>
-              <small>{ROLE_TITLES[role]}</small>
-            </span>
+                            <strong>{displayName}</strong>
+                            <small>{ROLE_TITLES[role]}</small>
+                        </span>
                     </div>
                 </div>
             </aside>
@@ -178,7 +195,7 @@ export default function Dashboard() {
                 <header className="dashboard-topbar">
                     <div className="dashboard-breadcrumb">
                         Dashboard <span>/</span>{" "}
-                        <strong>{activeNav?.label || "Home"}</strong>
+                        <strong>{currentLabel}</strong>
                     </div>
 
                     <div className="dashboard-topbar-actions">
@@ -189,7 +206,12 @@ export default function Dashboard() {
                         >
                             Log out
                         </button>
-                        <div className="dashboard-admin-avatar" title={displayName}>
+                        <div
+                            className="dashboard-admin-avatar"
+                            title="Open profile"
+                            onClick={() => navigate("/profile")}
+                            style={{ cursor: "pointer" }}
+                        >
                             {initials}
                         </div>
                     </div>

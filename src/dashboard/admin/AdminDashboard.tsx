@@ -3,8 +3,10 @@ import { useNavigate } from "react-router-dom";
 import {
     getAllCafeterias,
     getEmployees,
+    getCustomers,
     type Cafeteria,
     type EmployeeUser,
+    type CustomerUser,
 } from "../../api/cafeteriaService.ts";
 import { getCurrentUser } from "../../auth/auth.ts";
 import { type ApiError } from "../../api/apiClient.ts";
@@ -16,6 +18,7 @@ export default function AdminDashboard() {
 
     const [cafeterias, setCafeterias] = useState<Cafeteria[]>([]);
     const [employees, setEmployees] = useState<EmployeeUser[]>([]);
+    const [customers, setCustomers] = useState<CustomerUser[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string>("");
 
@@ -26,13 +29,15 @@ export default function AdminDashboard() {
             setLoading(true);
             setError("");
             try {
-                const [cafs, emps] = await Promise.all([
+                const [cafs, emps, custs] = await Promise.all([
                     getAllCafeterias(),
                     getEmployees(),
+                    getCustomers(),
                 ]);
                 if (!active) return;
                 setCafeterias(cafs);
                 setEmployees(emps);
+                setCustomers(custs);
             } catch (err) {
                 if (!active) return;
                 const apiErr = err as ApiError;
@@ -52,7 +57,12 @@ export default function AdminDashboard() {
         (emp) => emp.cafeteriaId != null && String(emp.cafeteriaId).trim() !== ""
     ).length;
     const unassignedCount = Math.max(employees.length - assignedCount, 0);
-    const adminName = user?.name || user?.fullName || "Admin";
+    const adminName: string =
+        typeof user?.name === "string" && user.name.trim()
+            ? user.name
+            : typeof user?.fullName === "string" && user.fullName.trim()
+                ? user.fullName
+                : "Admin";
 
     return (
         <div className="dashboard-content">
@@ -60,7 +70,7 @@ export default function AdminDashboard() {
                 <span className="dashboard-eyebrow">ADMINISTRATION OVERVIEW</span>
                 <h1 className="dashboard-title">Welcome back, {adminName}</h1>
                 <p className="dashboard-subtitle">
-                    Monitor campus cafeterias, review staff assignments, and jump to
+                    Monitor campus cafeterias, review staff assignments, manage customers, and jump to
                     management tools.
                 </p>
 
@@ -98,6 +108,13 @@ export default function AdminDashboard() {
                             {loading ? "..." : unassignedCount}
                         </strong>
                     </div>
+
+                    <div className="dashboard-stat-card">
+                        <span className="dashboard-stat-label">Total Customers</span>
+                        <strong className="dashboard-stat-value">
+                            {loading ? "..." : customers.length}
+                        </strong>
+                    </div>
                 </div>
 
                 <div className="dashboard-actions-row">
@@ -114,6 +131,13 @@ export default function AdminDashboard() {
                         onClick={() => navigate("/admin/employees")}
                     >
                         Employee Assignments
+                    </button>
+                    <button
+                        type="button"
+                        className="dashboard-secondary"
+                        onClick={() => navigate("/admin/customers")}
+                    >
+                        Manage Customers
                     </button>
                 </div>
             </section>
