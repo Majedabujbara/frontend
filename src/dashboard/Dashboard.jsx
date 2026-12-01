@@ -170,8 +170,12 @@ export default function Dashboard() {
               <strong>{activeNav?.label || "Home"}</strong>
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              <button className="dashboard-secondary" onClick={handleLogout}>
+            <div className="dashboard-topbar-actions">
+              <button
+                  type="button"
+                  className="dashboard-secondary dashboard-logout-btn"
+                  onClick={handleLogout}
+              >
                 Log out
               </button>
               <div className="dashboard-admin-avatar" title={displayName}>
