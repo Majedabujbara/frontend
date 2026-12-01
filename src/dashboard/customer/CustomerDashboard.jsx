@@ -13,6 +13,13 @@ function formatDate(value) {
         : parsed.toLocaleDateString();
 }
 
+function normalizeText(value) {
+    return String(value ?? "")
+        .toLowerCase()
+        .replace(/\s+/g, " ")
+        .trim();
+}
+
 export default function CustomerDashboard() {
     const [cafeterias, setCafeterias] = useState([]);
     const [query, setQuery] = useState("");
@@ -29,10 +36,27 @@ export default function CustomerDashboard() {
     }, []);
 
     const filtered = useMemo(() => {
-        const q = query.trim().toLowerCase();
-        return cafeterias.filter((c) =>
-            `${c.name ?? ""} ${c.phone ?? ""}`.toLowerCase().includes(q)
-        );
+        const normalizedQuery = normalizeText(query);
+        if (!normalizedQuery) return cafeterias;
+
+        const terms = normalizedQuery.split(" ");
+
+        return cafeterias.filter((c) => {
+            const name = normalizeText(c.name);
+            const phone = normalizeText(c.phone);
+            const id = normalizeText(getCafId(c));
+            const combined = `${name} ${phone} ${id}`.trim();
+
+            const matchesFullOrSubstring =
+                name.includes(normalizedQuery) ||
+                phone.includes(normalizedQuery) ||
+                id.includes(normalizedQuery) ||
+                combined.includes(normalizedQuery);
+
+            const matchesAllWords = terms.every((term) => combined.includes(term));
+
+            return matchesFullOrSubstring || matchesAllWords;
+        });
     }, [cafeterias, query]);
 
     async function handleViewDetails(caf) {
@@ -50,20 +74,31 @@ export default function CustomerDashboard() {
 
     return (
         <>
-            <div className="dashboard-heading">
+            <div className="dashboard-heading customer-heading">
                 <div>
                     <span className="dashboard-eyebrow">LUQMATNA CAMPUS</span>
                     <h1>University Cafeterias</h1>
                     <p>Browse available cafeterias across campus.</p>
                 </div>
 
-                <label className="dashboard-search">
+                <label className="dashboard-search customer-search">
                     <input
+                        type="search"
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
-                        placeholder="Search by cafeteria name or phone..."
+                        placeholder="Search full cafeteria name or phone..."
                         aria-label="Search cafeterias"
                     />
+                    {query && (
+                        <button
+                            type="button"
+                            className="customer-search-clear"
+                            onClick={() => setQuery("")}
+                            aria-label="Clear search"
+                        >
+                            ×
+                        </button>
+                    )}
                 </label>
             </div>
 
@@ -71,8 +106,8 @@ export default function CustomerDashboard() {
                 <p
                     role="alert"
                     style={{
-                        marginBottom: 16,
-                        padding: "11px 14px",
+                        marginBottom: 14,
+                        padding: "10px 14px",
                         borderRadius: 10,
                         background: "#fff3f1",
                         border: "1px solid #edc8c2",
@@ -89,36 +124,31 @@ export default function CustomerDashboard() {
                     <p>Loading cafeterias...</p>
                 </section>
             ) : filtered.length ? (
-                <div
-                    style={{
-                        display: "grid",
-                        gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))",
-                        gap: 16,
-                    }}
-                >
+                <div className="customer-cafeteria-grid">
                     {filtered.map((caf) => {
                         const id = getCafId(caf);
                         return (
-                            <article
-                                key={id}
-                                className="dashboard-home-card"
-                                style={{ margin: 0 }}
-                            >
-                <span className="dashboard-status" style={{ marginBottom: 10 }}>
-                  Cafeteria #{id}
-                </span>
-                                <h2 style={{ fontSize: 18 }}>{caf.name}</h2>
-                                <div className="dashboard-detail-row">
-                                    <span>Phone</span>
-                                    <strong>{caf.phone || "—"}</strong>
+                            <article key={id} className="customer-cafeteria-card">
+                                <div className="customer-cafeteria-top">
+                                    <span className="dashboard-status">Cafeteria #{id}</span>
+                                    <h2>{caf.name}</h2>
                                 </div>
-                                <div className="dashboard-detail-row">
-                                    <span>Since</span>
-                                    <strong>{formatDate(caf.createdAt)}</strong>
+
+                                <div className="customer-cafeteria-meta">
+                                    <div className="dashboard-detail-row">
+                                        <span>Phone</span>
+                                        <strong>{caf.phone || "—"}</strong>
+                                    </div>
+                                    <div className="dashboard-detail-row">
+                                        <span>Since</span>
+                                        <strong>{formatDate(caf.createdAt)}</strong>
+                                    </div>
                                 </div>
-                                <div style={{ marginTop: 14 }}>
+
+                                <div className="customer-cafeteria-actions">
                                     <button
-                                        className="dashboard-secondary"
+                                        type="button"
+                                        className="dashboard-secondary customer-details-btn"
                                         onClick={() => handleViewDetails(caf)}
                                     >
                                         View Details
@@ -131,7 +161,7 @@ export default function CustomerDashboard() {
             ) : (
                 <section className="dashboard-home-card">
                     <h2>No Cafeterias Found</h2>
-                    <p>No cafeterias match your search.</p>
+                    <p>No cafeterias match &ldquo;{query.trim()}&rdquo;.</p>
                 </section>
             )}
 
