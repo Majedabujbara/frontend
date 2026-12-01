@@ -1,46 +1,125 @@
 const API_URL = "";
 const STORAGE_KEY = "luqmatna_auth";
 
-function decodeTokenPayload(token) {
-    try {
-        let base64 = token
-            .split(".")[1]
-            .replace(/-/g, "+")
-            .replace(/_/g, "/");
+export type UserRole = "ADMIN" | "EMPLOYEE" | "CUSTOMER";
 
+export interface AuthSession {
+    id?: number | string | null;
+    userId?: number | string | null;
+    personId?: number | string | null;
+    name?: string;
+    fullName?: string;
+    email?: string;
+    role?: UserRole | string | null;
+    cafeteriaId?: number | string | null;
+    token?: string;
+    accessToken?: string;
+    remember?: boolean;
+    [key: string]: unknown;
+}
+
+interface TokenPayload {
+    exp?: number;
+    sub?: string;
+    userId?: number | string;
+    cafeteriaId?: number | string | null;
+    role?: unknown;
+    roleName?: unknown;
+    roles?: unknown;
+    authorities?: unknown;
+    scope?: unknown;
+    [key: string]: unknown;
+}
+
+interface AuthResponseData {
+    accessToken?: string;
+    token?: string;
+    jwt?: string;
+    personId?: number | string;
+    userId?: number | string;
+    id?: number | string;
+    fullName?: string;
+    name?: string;
+    email?: string;
+    role?: unknown;
+    roleName?: unknown;
+    userRole?: unknown;
+    roles?: unknown;
+    authorities?: unknown;
+    cafeteriaId?: number | string | null;
+    message?: string;
+    user?: {
+        fullName?: string;
+        name?: string;
+        email?: string;
+        role?: unknown;
+        roleName?: unknown;
+        roles?: unknown;
+    };
+    data?: {
+        accessToken?: string;
+        token?: string;
+        role?: unknown;
+        user?: {
+            role?: unknown;
+        };
+    };
+    [key: string]: unknown;
+}
+
+function decodeTokenPayload(token?: string | null): TokenPayload | null {
+    if (!token) return null;
+    try {
+        const parts = token.split(".");
+        if (parts.length < 2) return null;
+
+        let base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
         while (base64.length % 4 !== 0) {
             base64 += "=";
         }
 
-        return JSON.parse(atob(base64));
+        return JSON.parse(atob(base64)) as TokenPayload;
     } catch {
         return null;
     }
 }
 
-export function normalizeRole(rawRole) {
+export function normalizeRole(rawRole: unknown): UserRole | null {
     if (!rawRole) return null;
     const value = Array.isArray(rawRole) ? rawRole[0] : rawRole;
     if (typeof value === "object" && value !== null) {
+        const obj = value as Record<string, unknown>;
         return normalizeRole(
-            value.authority || value.name || value.role || value.roleName
+            obj.authority || obj.name || obj.role || obj.roleName
         );
     }
-    return String(value).replace(/^ROLE_/i, "").trim().toUpperCase();
+
+    const normalized = String(value).replace(/^ROLE_/i, "").trim().toUpperCase();
+    if (
+        normalized === "ADMIN" ||
+        normalized === "EMPLOYEE" ||
+        normalized === "CUSTOMER"
+    ) {
+        return normalized;
+    }
+    return null;
 }
 
-export function extractRoleFromAuthData(data, token) {
+export function extractRoleFromAuthData(
+    data: AuthResponseData | TokenPayload | null | undefined,
+    token?: string | null
+): UserRole | null {
     const directRole =
         data?.role ??
-        data?.roleName ??
-        data?.userRole ??
+        (data as AuthResponseData | undefined)?.roleName ??
+        (data as AuthResponseData | undefined)?.userRole ??
         data?.roles ??
         data?.authorities ??
-        data?.user?.role ??
-        data?.user?.roleName ??
-        data?.user?.roles ??
-        data?.data?.role ??
-        data?.data?.user?.role;
+        (data as AuthResponseData | undefined)?.user?.role ??
+        (data as AuthResponseData | undefined)?.user?.roleName ??
+        (data as AuthResponseData | undefined)?.user?.roles ??
+        (data as AuthResponseData | undefined)?.data?.role ??
+        (data as AuthResponseData | undefined)?.data?.user?.role;
 
     if (directRole) return normalizeRole(directRole);
 
@@ -56,7 +135,7 @@ export function extractRoleFromAuthData(data, token) {
     );
 }
 
-export function getDashboardPathByRole(role) {
+export function getDashboardPathByRole(role: unknown): string {
     switch (normalizeRole(role)) {
         case "ADMIN":
             return "/admin/dashboard";
@@ -69,7 +148,9 @@ export function getDashboardPathByRole(role) {
     }
 }
 
-async function fetchCurrentUserProfile(token) {
+async function fetchCurrentUserProfile(
+    token: string
+): Promise<AuthResponseData | null> {
     try {
         const res = await fetch(`${API_URL}/api/auth/me`, {
             method: "GET",
@@ -79,15 +160,18 @@ async function fetchCurrentUserProfile(token) {
             credentials: "include",
         });
         if (!res.ok) return null;
-        return await res.json();
+        return (await res.json()) as AuthResponseData;
     } catch {
         return null;
     }
 }
 
-export async function login(email, password) {
+export async function login(
+    email: string,
+    password: string
+): Promise<AuthSession & { role: UserRole; token: string }> {
     const cleanEmail = String(email || "").trim();
-    let response;
+    let response: Response;
 
     try {
         response = await fetch(`${API_URL}/api/auth/login`, {
@@ -101,7 +185,9 @@ export async function login(email, password) {
     }
 
     if (!response.ok) {
-        const errData = await response.json().catch(() => null);
+        const errData = (await response
+            .json()
+            .catch(() => null)) as AuthResponseData | null;
         if (response.status === 401 || response.status === 400) {
             throw new Error(errData?.message || "Incorrect email or password.");
         }
@@ -110,9 +196,9 @@ export async function login(email, password) {
         );
     }
 
-    let data;
+    let data: AuthResponseData;
     try {
-        data = await response.json();
+        data = (await response.json()) as AuthResponseData;
     } catch {
         throw new Error("Invalid response from server. Please try again.");
     }
@@ -190,7 +276,7 @@ export async function login(email, password) {
     };
 }
 
-export async function refreshAccessToken() {
+export async function refreshAccessToken(): Promise<string | null> {
     try {
         const response = await fetch(`${API_URL}/api/auth/refresh`, {
             method: "POST",
@@ -199,7 +285,9 @@ export async function refreshAccessToken() {
 
         if (!response.ok) return null;
 
-        const data = await response.json().catch(() => null);
+        const data = (await response
+            .json()
+            .catch(() => null)) as AuthResponseData | null;
         const newToken = data?.accessToken ?? data?.token;
         if (!newToken) return null;
 
@@ -217,20 +305,20 @@ export async function refreshAccessToken() {
     }
 }
 
-export async function logout() {
+export async function logout(): Promise<void> {
     const session = getSession();
     clearSession();
 
-    const requestOptions = {
+    const headers: Record<string, string> = {};
+    if (session?.token) {
+        headers.Authorization = `Bearer ${session.token}`;
+    }
+
+    const requestOptions: RequestInit = {
         method: "POST",
         credentials: "include",
+        headers,
     };
-
-    if (session?.token) {
-        requestOptions.headers = {
-            Authorization: `Bearer ${session.token}`,
-        };
-    }
 
     try {
         await fetch(`${API_URL}/api/auth/logout`, requestOptions);
@@ -239,7 +327,7 @@ export async function logout() {
     }
 }
 
-export function saveSession(data, remember = true) {
+export function saveSession(data: AuthSession, remember = true): void {
     clearSession();
 
     const token = data?.accessToken ?? data?.token;
@@ -250,7 +338,7 @@ export function saveSession(data, remember = true) {
     const cafeteriaId =
         role === "EMPLOYEE" ? (data?.cafeteriaId ?? null) : null;
 
-    const sessionPayload = {
+    const sessionPayload: AuthSession = {
         ...data,
         id,
         userId: id,
@@ -265,29 +353,30 @@ export function saveSession(data, remember = true) {
     };
 
     try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(sessionPayload));
+        const storage = remember ? localStorage : sessionStorage;
+        storage.setItem(STORAGE_KEY, JSON.stringify(sessionPayload));
     } catch {
         // Ignore storage errors
     }
 }
 
-export function getSession() {
+export function getSession(): AuthSession | null {
     try {
         const raw =
             localStorage.getItem(STORAGE_KEY) ??
             sessionStorage.getItem(STORAGE_KEY);
 
-        return raw ? JSON.parse(raw) : null;
+        return raw ? (JSON.parse(raw) as AuthSession) : null;
     } catch {
         return null;
     }
 }
 
-export function getCurrentUser() {
+export function getCurrentUser(): AuthSession | null {
     return getSession();
 }
 
-export function getUserRole() {
+export function getUserRole(): UserRole | null {
     const session = getSession();
     if (!session) return null;
     return (
@@ -296,7 +385,7 @@ export function getUserRole() {
     );
 }
 
-export function clearSession() {
+export function clearSession(): void {
     try {
         sessionStorage.removeItem(STORAGE_KEY);
         localStorage.removeItem(STORAGE_KEY);
@@ -305,7 +394,7 @@ export function clearSession() {
     }
 }
 
-function isTokenExpired(token) {
+function isTokenExpired(token: string): boolean {
     try {
         const payload = decodeTokenPayload(token);
         if (!payload || typeof payload.exp !== "number") return false;
@@ -315,7 +404,7 @@ function isTokenExpired(token) {
     }
 }
 
-export function isAuthenticated() {
+export function isAuthenticated(): boolean {
     const session = getSession();
 
     if (!session?.token) return false;
