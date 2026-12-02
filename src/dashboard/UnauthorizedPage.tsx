@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { getUserRole, getDashboardPathByRole } from "../auth/auth.js";
+import { getUserRole, getDashboardPathByRole } from "../auth/auth.ts";
 import "./dashboard.css";
 
 export default function UnauthorizedPage() {
@@ -33,6 +33,7 @@ export default function UnauthorizedPage() {
                     You do not have permission to view this page with your current role.
                 </p>
                 <button
+                    type="button"
                     onClick={() =>
                         navigate(getDashboardPathByRole(role), { replace: true })
                     }

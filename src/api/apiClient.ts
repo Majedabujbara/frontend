@@ -2,18 +2,40 @@ import {
     getSession,
     clearSession,
     refreshAccessToken,
-} from "../auth/auth.js";
+} from "../auth/auth.ts";
 
 const API_URL = "";
 
-function extractApiErrorMessage(errData, fallback) {
+export interface ApiRequestOptions extends RequestInit {
+    _retry?: boolean;
+}
+
+export interface ApiError extends Error {
+    status?: number;
+    errors?: unknown[] | Record<string, unknown>;
+}
+
+interface ApiErrorPayload {
+    message?: string;
+    detail?: string;
+    errors?: unknown[] | Record<string, unknown>;
+}
+
+function extractApiErrorMessage(
+    errData: ApiErrorPayload | null,
+    fallback: string
+): string {
     if (!errData) return fallback;
 
     const baseMessage = errData.message || errData.detail || fallback;
 
     if (Array.isArray(errData.errors) && errData.errors.length > 0) {
         const details = errData.errors
-            .map((e) => (typeof e === "string" ? e : e?.message || JSON.stringify(e)))
+            .map((e) =>
+                typeof e === "string"
+                    ? e
+                    : (e as { message?: string } | null)?.message || JSON.stringify(e)
+            )
             .join(" | ");
         return `${baseMessage}: ${details}`;
     }
@@ -26,20 +48,25 @@ function extractApiErrorMessage(errData, fallback) {
     return baseMessage;
 }
 
-export async function apiRequest(endpoint, options = {}) {
+export async function apiRequest<T = unknown>(
+    endpoint: string,
+    options: ApiRequestOptions = {}
+): Promise<T> {
     const session = getSession();
     const token = session?.token;
 
-    const headers = {
+    const { headers: optionHeaders, ...restOptions } = options;
+
+    const headers: Record<string, string> = {
         "Content-Type": "application/json",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...options.headers,
+        ...((optionHeaders as Record<string, string> | undefined) ?? {}),
     };
 
-    let response;
+    let response: Response;
     try {
         response = await fetch(`${API_URL}${endpoint}`, {
-            ...options,
+            ...restOptions,
             credentials: "include",
             headers,
         });
@@ -54,11 +81,11 @@ export async function apiRequest(endpoint, options = {}) {
     ) {
         const newToken = await refreshAccessToken();
         if (newToken) {
-            return apiRequest(endpoint, {
-                ...options,
+            return apiRequest<T>(endpoint, {
+                ...restOptions,
                 _retry: true,
                 headers: {
-                    ...options.headers,
+                    ...((optionHeaders as Record<string, string> | undefined) ?? {}),
                     Authorization: `Bearer ${newToken}`,
                 },
             });
@@ -74,8 +101,10 @@ export async function apiRequest(endpoint, options = {}) {
     }
 
     if (response.status === 403) {
-        const errData = await response.json().catch(() => null);
-        const err = new Error(
+        const errData = (await response
+            .json()
+            .catch(() => null)) as ApiErrorPayload | null;
+        const err: ApiError = new Error(
             extractApiErrorMessage(
                 errData,
                 "You do not have permission to perform this action."
@@ -86,8 +115,10 @@ export async function apiRequest(endpoint, options = {}) {
     }
 
     if (!response.ok) {
-        const errData = await response.json().catch(() => null);
-        const err = new Error(
+        const errData = (await response
+            .json()
+            .catch(() => null)) as ApiErrorPayload | null;
+        const err: ApiError = new Error(
             extractApiErrorMessage(errData, `Request failed (${response.status})`)
         );
         err.status = response.status;
@@ -95,6 +126,6 @@ export async function apiRequest(endpoint, options = {}) {
         throw err;
     }
 
-    if (response.status === 204) return null;
-    return response.json().catch(() => null);
+    if (response.status === 204) return null as T;
+    return (await response.json().catch(() => null)) as T;
 }
