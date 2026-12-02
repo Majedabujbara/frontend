@@ -12,6 +12,7 @@ import {
     type EmployeeOperationItem,
     type EmployeeTransferItem,
 } from "../../api/activityHistory.ts";
+import AccountSettings from "./AccountSettings.tsx";
 import "../dashboard.css";
 
 export default function EmployeeProfile() {
@@ -130,6 +131,14 @@ export default function EmployeeProfile() {
                     </p>
                 </div>
             </section>
+
+            <AccountSettings
+                onProfileChange={(p) => {
+                    if (p.fullName) setDisplayName(p.fullName);
+                    if (p.email) setEmail(p.email);
+                    setPhone(p.phone || "");
+                }}
+            />
 
             <section className="dashboard-home-card">
                 <span className="dashboard-eyebrow">ASSIGNMENT & TRANSFERS</span>

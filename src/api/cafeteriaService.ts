@@ -8,6 +8,15 @@ export interface Cafeteria {
     createdAt?: string;
     deleted?: boolean;
     active?: boolean;
+    /** Only filled by GET /api/cafeterias/{id} (cafeteria details). */
+    employees?: CafeteriaEmployee[];
+}
+
+export interface CafeteriaEmployee {
+    id: number;
+    fullName: string;
+    email: string;
+    phone: string;
 }
 
 export interface CafeteriaPayload {
@@ -49,6 +58,12 @@ interface RawCafeteria {
     createdAt?: string;
     deleted?: boolean;
     active?: boolean;
+    employees?: Array<{
+        id?: number;
+        fullName?: string;
+        email?: string;
+        phone?: string;
+    }>;
 }
 
 interface RawUser {
@@ -61,6 +76,7 @@ interface RawUser {
     email?: string;
     phone?: string;
     role?: string;
+    roleName?: string;
     deleted?: boolean;
     active?: boolean;
     cafeteriaId?: number | null;
@@ -82,6 +98,14 @@ function normalizeCafeteria(raw: RawCafeteria): Cafeteria {
         createdAt: raw.createdAt,
         deleted: raw.deleted,
         active: raw.active,
+        employees: Array.isArray(raw.employees)
+            ? raw.employees.map((e) => ({
+                id: Number(e.id ?? 0),
+                fullName: e.fullName ?? "",
+                email: e.email ?? "",
+                phone: e.phone ?? "",
+            }))
+            : undefined,
     };
 }
 
@@ -102,7 +126,7 @@ function normalizeEmployee(raw: RawUser): EmployeeUser {
         name: raw.name ?? raw.fullName ?? "",
         email: raw.email ?? "",
         phone: raw.phone ?? "",
-        role: raw.role ?? "EMPLOYEE",
+        role: raw.role ?? raw.roleName ?? "EMPLOYEE",
         cafeteriaId: resolvedCafId !== null ? Number(resolvedCafId) : null,
         cafeteriaName: raw.cafeteriaName ?? raw.cafeteria?.name ?? null,
         deleted: raw.deleted,
@@ -119,23 +143,12 @@ function normalizeCustomer(raw: RawUser): CustomerUser {
         name: raw.name ?? raw.fullName ?? "",
         email: raw.email ?? "",
         phone: raw.phone ?? "",
-        role: raw.role ?? "CUSTOMER",
+        role: raw.role ?? raw.roleName ?? "CUSTOMER",
         deleted: raw.deleted,
         active: raw.active,
     };
 }
 
-async function requestWithUserFallback<T>(
-    primaryEndpoint: string,
-    fallbackEndpoint: string,
-    options?: RequestInit
-): Promise<T> {
-    try {
-        return await apiRequest<T>(primaryEndpoint, options);
-    } catch {
-        return await apiRequest<T>(fallbackEndpoint, options);
-    }
-}
 
 export async function getAllCafeterias(): Promise<Cafeteria[]> {
     const data = await apiRequest<RawCafeteria[] | null>("/api/cafeterias");
@@ -183,8 +196,10 @@ export async function deleteCafeteria(id: number | string): Promise<void> {
     });
 }
 
+// ---------- Employees (admin only: /api/admin/employees) ----------
+
 export async function getEmployees(): Promise<EmployeeUser[]> {
-    const data = await apiRequest<RawUser[] | null>("/api/employees");
+    const data = await apiRequest<RawUser[] | null>("/api/admin/employees");
     if (!Array.isArray(data)) return [];
     return data
         .map(normalizeEmployee)
@@ -198,38 +213,17 @@ export async function createEmployeeAccount(payload: {
     phone?: string;
     cafeteriaId?: number | null;
 }): Promise<EmployeeUser> {
-    const cleanName = payload.name.trim();
-    const cleanEmail = payload.email.trim();
-    const cleanPhone = payload.phone?.trim() || undefined;
-
-    const created = await apiRequest<RawUser>("/api/auth/register", {
+    const created = await apiRequest<RawUser>("/api/admin/employees", {
         method: "POST",
         body: JSON.stringify({
-            name: cleanName,
-            fullName: cleanName,
-            email: cleanEmail,
-            phone: cleanPhone,
+            fullName: payload.name.trim(),
+            email: payload.email.trim().toLowerCase(),
+            phone: payload.phone?.trim() ?? "",
             password: payload.password,
-            role: "EMPLOYEE",
+            cafeteriaId: payload.cafeteriaId ?? null,
         }),
     });
-
-    const normalized = normalizeEmployee(created ?? {});
-    let targetId = normalized.id;
-
-    if (!targetId) {
-        const list = await getEmployees();
-        const found = list.find(
-            (e) => e.email?.toLowerCase() === cleanEmail.toLowerCase()
-        );
-        if (found) targetId = found.id;
-    }
-
-    if (payload.cafeteriaId != null && targetId) {
-        return assignEmployeeToCafeteria(targetId, Number(payload.cafeteriaId));
-    }
-
-    return normalized;
+    return normalizeEmployee(created ?? {});
 }
 
 export async function updateEmployee(
@@ -239,28 +233,27 @@ export async function updateEmployee(
         email: string;
         phone?: string;
         cafeteriaId?: number | null;
-    }
+    },
+    currentCafeteriaId?: number | null
 ): Promise<EmployeeUser> {
-    const cleanName = payload.name.trim();
-    const cleanEmail = payload.email.trim();
-    const cleanPhone = payload.phone?.trim() || undefined;
-
-    const updatedRaw = await requestWithUserFallback<RawUser>(
-        `/api/employees/${employeeId}`,
-        `/api/users/${employeeId}`,
+    const updatedRaw = await apiRequest<RawUser>(
+        `/api/admin/employees/${employeeId}`,
         {
             method: "PUT",
             body: JSON.stringify({
-                name: cleanName,
-                fullName: cleanName,
-                email: cleanEmail,
-                phone: cleanPhone,
-                cafeteriaId: payload.cafeteriaId ?? null,
+                fullName: payload.name.trim(),
+                email: payload.email.trim().toLowerCase(),
+                phone: payload.phone?.trim() ?? "",
             }),
         }
     );
 
-    if (payload.cafeteriaId != null) {
+    // The backend answers 409 when the employee is already in that cafeteria,
+    // so only move them when the cafeteria really changed.
+    if (
+        payload.cafeteriaId != null &&
+        Number(payload.cafeteriaId) !== Number(currentCafeteriaId ?? NaN)
+    ) {
         return assignEmployeeToCafeteria(employeeId, Number(payload.cafeteriaId));
     }
 
@@ -272,7 +265,7 @@ export async function assignEmployeeToCafeteria(
     cafeteriaId: number
 ): Promise<EmployeeUser> {
     const data = await apiRequest<RawUser>(
-        `/api/employees/${employeeId}/cafeteria`,
+        `/api/admin/employees/${employeeId}/cafeteria`,
         {
             method: "PUT",
             body: JSON.stringify({ cafeteriaId: Number(cafeteriaId) }),
@@ -282,31 +275,37 @@ export async function assignEmployeeToCafeteria(
 }
 
 export async function deleteEmployee(employeeId: number | string): Promise<void> {
-    await requestWithUserFallback<void>(
-        `/api/employees/${employeeId}`,
-        `/api/users/${employeeId}`,
-        { method: "DELETE" }
-    );
+    await apiRequest<void>(`/api/admin/employees/${employeeId}`, {
+        method: "DELETE",
+    });
 }
 
-export async function getCustomers(): Promise<CustomerUser[]> {
-    try {
-        const data = await apiRequest<RawUser[] | null>("/api/customers");
-        if (Array.isArray(data)) {
-            return data
-                .map(normalizeCustomer)
-                .filter((c) => !c.deleted && c.active !== false);
-        }
-    } catch {
-        // Fallback to /api/users
-    }
+// ---------- Customers (admin only: /api/admin/customers) ----------
 
-    const users = await apiRequest<RawUser[] | null>("/api/users");
-    if (!Array.isArray(users)) return [];
-    return users
-        .filter((u) => String(u.role || "").toUpperCase() === "CUSTOMER")
+export async function getCustomers(): Promise<CustomerUser[]> {
+    const data = await apiRequest<RawUser[] | null>("/api/admin/customers");
+    if (!Array.isArray(data)) return [];
+    return data
         .map(normalizeCustomer)
         .filter((c) => !c.deleted && c.active !== false);
+}
+
+export async function createCustomer(payload: {
+    name: string;
+    email: string;
+    phone: string;
+    password: string;
+}): Promise<CustomerUser> {
+    const data = await apiRequest<RawUser>("/api/admin/customers", {
+        method: "POST",
+        body: JSON.stringify({
+            fullName: payload.name.trim(),
+            email: payload.email.trim().toLowerCase(),
+            phone: payload.phone.trim(),
+            password: payload.password,
+        }),
+    });
+    return normalizeCustomer(data ?? {});
 }
 
 export async function updateCustomer(
@@ -317,31 +316,36 @@ export async function updateCustomer(
         phone?: string;
     }
 ): Promise<CustomerUser> {
-    const data = await requestWithUserFallback<RawUser>(
-        `/api/customers/${customerId}`,
-        `/api/users/${customerId}`,
-        {
-            method: "PUT",
-            body: JSON.stringify({
-                name: payload.name.trim(),
-                fullName: payload.name.trim(),
-                email: payload.email.trim(),
-                phone: payload.phone?.trim() || undefined,
-            }),
-        }
-    );
+    const data = await apiRequest<RawUser>(`/api/admin/customers/${customerId}`, {
+        method: "PUT",
+        body: JSON.stringify({
+            fullName: payload.name.trim(),
+            email: payload.email.trim().toLowerCase(),
+            phone: payload.phone?.trim() ?? "",
+        }),
+    });
     return normalizeCustomer(data ?? {});
 }
 
 export async function deleteCustomer(customerId: number | string): Promise<void> {
-    await requestWithUserFallback<void>(
-        `/api/customers/${customerId}`,
-        `/api/users/${customerId}`,
-        { method: "DELETE" }
-    );
+    await apiRequest<void>(`/api/admin/customers/${customerId}`, {
+        method: "DELETE",
+    });
 }
 
+// ---------- Signed-in user ----------
+
+/**
+ * Name, email and phone come from GET /api/users/me;
+ * the cafeteria id comes from GET /api/auth/me (it is in the token).
+ */
 export async function getFreshCurrentUser(): Promise<EmployeeUser> {
-    const data = await apiRequest<RawUser>("/api/auth/me");
-    return normalizeEmployee(data ?? {});
+    const [profile, me] = await Promise.all([
+        apiRequest<RawUser>("/api/users/me"),
+        apiRequest<RawUser>("/api/auth/me"),
+    ]);
+    return normalizeEmployee({
+        ...(profile ?? {}),
+        cafeteriaId: me?.cafeteriaId ?? null,
+    });
 }

@@ -80,6 +80,26 @@ export default function EmployeeDashboard() {
                                 {new Date(cafeteria.createdAt).toLocaleDateString()}
                             </p>
                         )}
+
+                        {cafeteria.employees && (
+                            <>
+                                <h3 style={{ marginTop: "16px" }}>
+                                    Cafeteria Staff ({cafeteria.employees.length})
+                                </h3>
+                                {cafeteria.employees.length === 0 ? (
+                                    <p className="dashboard-muted">No staff listed.</p>
+                                ) : (
+                                    <ul style={{ margin: 0, paddingLeft: "18px" }}>
+                                        {cafeteria.employees.map((emp) => (
+                                            <li key={emp.id}>
+                                                {emp.fullName} · {emp.email}
+                                                {emp.phone ? ` · ${emp.phone}` : ""}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </>
+                        )}
                     </div>
                 ) : null}
             </section>

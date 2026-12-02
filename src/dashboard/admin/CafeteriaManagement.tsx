@@ -3,6 +3,7 @@ import {
     createCafeteria,
     deleteCafeteria,
     getAllCafeterias,
+    getCafeteriaById,
     updateCafeteria,
     type Cafeteria,
 } from "../../api/cafeteriaService.ts";
@@ -24,6 +25,7 @@ export default function CafeteriaManagement() {
     const [success, setSuccess] = useState<string>("");
 
     const [selectedCaf, setSelectedCaf] = useState<Cafeteria | null>(null);
+    const [loadingDetails, setLoadingDetails] = useState<boolean>(false);
     const [editingId, setEditingId] = useState<number | null>(null);
     const [name, setName] = useState<string>("");
     const [phone, setPhone] = useState<string>("");
@@ -48,6 +50,23 @@ export default function CafeteriaManagement() {
     useEffect(() => {
         void fetchCafeterias();
     }, []);
+
+    // Shows the list data at once, then loads the details (with employees).
+    async function handleShow(cafeteria: Cafeteria): Promise<void> {
+        setSelectedCaf(cafeteria);
+        setLoadingDetails(true);
+        try {
+            const details = await getCafeteriaById(cafeteria.id);
+            setSelectedCaf((current) =>
+                current?.id === cafeteria.id ? details : current
+            );
+        } catch (err) {
+            const apiErr = err as ApiError;
+            setError(apiErr?.message || "Could not load cafeteria details.");
+        } finally {
+            setLoadingDetails(false);
+        }
+    }
 
     function resetForm(): void {
         setEditingId(null);
@@ -175,7 +194,7 @@ export default function CafeteriaManagement() {
                 <span className="dashboard-eyebrow">CAFETERIAS</span>
                 <h2 className="dashboard-title">Cafeteria Management</h2>
                 <p className="dashboard-subtitle">
-                    Add new campus cafeterias, view details, update contact info, or delete unassigned cafeterias.
+                    Add new campus cafeterias, view details and staff, update contact info, or delete cafeterias.
                 </p>
 
                 {error && (
@@ -192,6 +211,7 @@ export default function CafeteriaManagement() {
                 {confirmDeleteCaf && (
                     <DeleteConfirmBanner
                         itemName={confirmDeleteCaf.name}
+                        warning="All employees assigned to this cafeteria will be deleted too, and they will be signed out."
                         onConfirm={() => void handleConfirmDelete()}
                         onCancel={() => setConfirmDeleteCaf(null)}
                     />
@@ -215,6 +235,23 @@ export default function CafeteriaManagement() {
                                         {new Date(selectedCaf.createdAt).toLocaleDateString()}
                                     </p>
                                 )}
+                                <p style={{ marginBottom: "6px" }}>
+                                    <strong>Employees:</strong>{" "}
+                                    {loadingDetails
+                                        ? "Loading..."
+                                        : selectedCaf.employees?.length ?? 0}
+                                </p>
+                                {!loadingDetails &&
+                                    (selectedCaf.employees?.length ?? 0) > 0 && (
+                                        <ul style={{ margin: 0, paddingLeft: "18px" }}>
+                                            {selectedCaf.employees?.map((emp) => (
+                                                <li key={emp.id}>
+                                                    {emp.fullName} · {emp.email}
+                                                    {emp.phone ? ` · ${emp.phone}` : ""}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
                             </div>
                             <button
                                 type="button"
@@ -307,7 +344,7 @@ export default function CafeteriaManagement() {
                                         <button
                                             type="button"
                                             className="dashboard-secondary"
-                                            onClick={() => setSelectedCaf(caf)}
+                                            onClick={() => void handleShow(caf)}
                                         >
                                             Show
                                         </button>

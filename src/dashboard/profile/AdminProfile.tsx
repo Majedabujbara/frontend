@@ -4,6 +4,7 @@ import {
     getAdminHistory,
     type AdminHistoryItem,
 } from "../../api/activityHistory.ts";
+import AccountSettings from "./AccountSettings.tsx";
 import "../dashboard.css";
 
 type HistoryFilter =
@@ -18,15 +19,21 @@ function readStringField(value: unknown, fallback: string): string {
 
 export default function AdminProfile() {
     const user = getCurrentUser();
-    const adminEmail = readStringField(user?.email, "—");
-    const adminName = readStringField(
-        user?.name,
+    const [adminEmail, setAdminEmail] = useState<string>(
+        readStringField(user?.email, "—")
+    );
+    const [adminName, setAdminName] = useState<string>(
         readStringField(
-            user?.fullName,
-            adminEmail !== "—" ? adminEmail.split("@")[0] : "Admin"
+            user?.name,
+            readStringField(
+                user?.fullName,
+                adminEmail !== "—" ? adminEmail.split("@")[0] : "Admin"
+            )
         )
     );
-    const adminPhone = readStringField(user?.phone, "—");
+    const [adminPhone, setAdminPhone] = useState<string>(
+        readStringField(user?.phone, "—")
+    );
     const initials = adminName.trim().slice(0, 2).toUpperCase();
 
     const [history, setHistory] = useState<AdminHistoryItem[]>([]);
@@ -91,6 +98,14 @@ export default function AdminProfile() {
                     </div>
                 </div>
             </section>
+
+            <AccountSettings
+                onProfileChange={(p) => {
+                    setAdminName(readStringField(p.fullName, adminName));
+                    setAdminEmail(readStringField(p.email, adminEmail));
+                    setAdminPhone(readStringField(p.phone, "—"));
+                }}
+            />
 
             <section className="dashboard-home-card">
                 <div className="dashboard-header-row">

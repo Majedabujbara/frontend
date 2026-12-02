@@ -1,10 +1,17 @@
 import { useEffect, useState, type SyntheticEvent } from "react";
 import {
+    createCustomer,
     deleteCustomer,
     getCustomers,
     updateCustomer,
     type CustomerUser,
 } from "../../api/cafeteriaService.ts";
+import {
+    NAME_PATTERN,
+    PASSWORD_HINT,
+    PASSWORD_PATTERN,
+    PHONE_PATTERN,
+} from "../../api/userService.ts";
 import { logAdminAction } from "../../api/activityHistory.ts";
 import { getCurrentUser } from "../../auth/auth.ts";
 import { type ApiError } from "../../api/apiClient.ts";
@@ -32,6 +39,8 @@ export default function CustomerManagement() {
     const [fullName, setFullName] = useState<string>("");
     const [email, setEmail] = useState<string>("");
     const [phone, setPhone] = useState<string>("");
+    const [password, setPassword] = useState<string>("");
+    const [showCreateForm, setShowCreateForm] = useState<boolean>(false);
 
     async function fetchCustomers(): Promise<void> {
         setLoading(true);
@@ -53,12 +62,85 @@ export default function CustomerManagement() {
 
     function resetForm(): void {
         setEditingCustomer(null);
+        setShowCreateForm(false);
         setFullName("");
         setEmail("");
         setPhone("");
+        setPassword("");
+    }
+
+    function handleOpenCreate(): void {
+        resetForm();
+        setShowCreateForm(true);
+        setError("");
+        setSuccess("");
+    }
+
+    function validateCustomerFields(requirePassword: boolean): string | null {
+        const cleanName = fullName.trim();
+        const cleanEmail = email.trim().toLowerCase();
+        if (!cleanName || !cleanEmail || !phone.trim()) {
+            return "Full name, email, and phone are required.";
+        }
+        if (!NAME_PATTERN.test(cleanName) || cleanName.split(" ").length < 2) {
+            return "Full name must be at least two words, letters only.";
+        }
+        if (cleanEmail.endsWith("@emp.com") || cleanEmail.endsWith("@admin.com")) {
+            return "Customer email cannot end with @emp.com or @admin.com.";
+        }
+        if (!PHONE_PATTERN.test(phone.trim())) {
+            return "Phone must be a 10-digit Jordanian number starting with 077, 078, or 079.";
+        }
+        if (requirePassword && !PASSWORD_PATTERN.test(password)) {
+            return `Password: ${PASSWORD_HINT}`;
+        }
+        return null;
+    }
+
+    async function handleCreateSubmit(
+        event: SyntheticEvent<HTMLFormElement>
+    ): Promise<void> {
+        event.preventDefault();
+        const problem = validateCustomerFields(true);
+        if (problem) {
+            setError(problem);
+            return;
+        }
+
+        setSubmitting(true);
+        setError("");
+        setSuccess("");
+
+        try {
+            await createCustomer({
+                name: fullName.trim(),
+                email: email.trim(),
+                phone: phone.trim(),
+                password,
+            });
+
+            logAdminAction({
+                category: "CUSTOMER",
+                action: "Create Customer",
+                targetName: fullName.trim(),
+                details: `Created customer account (${email.trim().toLowerCase()})`,
+                performedBy: adminName,
+            });
+
+            resetForm();
+            setSuccess("Customer created successfully.");
+            await fetchCustomers();
+        } catch (err) {
+            const apiErr = err as ApiError;
+            setError(apiErr?.message || "Failed to create customer.");
+        } finally {
+            setSubmitting(false);
+        }
     }
 
     function handleEdit(customer: CustomerUser): void {
+        setShowCreateForm(false);
+        setPassword("");
         setEditingCustomer(customer);
         setFullName(customer.fullName || customer.name || "");
         setEmail(customer.email || "");
@@ -73,8 +155,9 @@ export default function CustomerManagement() {
         event.preventDefault();
         if (!editingCustomer) return;
 
-        if (!fullName.trim() || !email.trim()) {
-            setError("Customer name and email are required.");
+        const problem = validateCustomerFields(false);
+        if (problem) {
+            setError(problem);
             return;
         }
 
@@ -142,11 +225,24 @@ export default function CustomerManagement() {
     return (
         <div className="dashboard-content">
             <section className="dashboard-home-card">
-                <span className="dashboard-eyebrow">CUSTOMERS</span>
-                <h2 className="dashboard-title">Customer Management</h2>
-                <p className="dashboard-subtitle">
-                    View registered customers, inspect details, update info, or remove accounts.
-                </p>
+                <div className="dashboard-header-row">
+                    <div>
+                        <span className="dashboard-eyebrow">CUSTOMERS</span>
+                        <h2 className="dashboard-title">Customer Management</h2>
+                        <p className="dashboard-subtitle">
+                            View registered customers, add new ones, update info, or remove accounts.
+                        </p>
+                    </div>
+                    {!showCreateForm && (
+                        <button
+                            type="button"
+                            className="dashboard-primary"
+                            onClick={handleOpenCreate}
+                        >
+                            + Add Customer
+                        </button>
+                    )}
+                </div>
 
                 {error && (
                     <div role="alert" className="dashboard-alert dashboard-alert-error">
@@ -201,8 +297,11 @@ export default function CustomerManagement() {
                     </div>
                 )}
 
-                {editingCustomer && (
-                    <form onSubmit={handleSubmit} className="dashboard-form-grid">
+                {(editingCustomer || showCreateForm) && (
+                    <form
+                        onSubmit={showCreateForm ? handleCreateSubmit : handleSubmit}
+                        className="dashboard-form-grid"
+                    >
                         <div className="dashboard-field">
                             <label htmlFor="cust-name">Full Name</label>
                             <input
@@ -232,8 +331,26 @@ export default function CustomerManagement() {
                                 type="tel"
                                 value={phone}
                                 onChange={(e) => setPhone(e.target.value)}
+                                placeholder="0790000000"
+                                required
                             />
                         </div>
+
+                        {showCreateForm && (
+                            <div className="dashboard-field">
+                                <label htmlFor="cust-pass">Password</label>
+                                <input
+                                    id="cust-pass"
+                                    type="password"
+                                    value={password}
+                                    onChange={(e) => setPassword(e.target.value)}
+                                    placeholder="Enter password"
+                                    autoComplete="new-password"
+                                    required
+                                />
+                                <small className="dashboard-muted">{PASSWORD_HINT}</small>
+                            </div>
+                        )}
 
                         <div className="dashboard-form-actions">
                             <button
@@ -241,7 +358,11 @@ export default function CustomerManagement() {
                                 disabled={submitting}
                                 className="dashboard-primary"
                             >
-                                {submitting ? "Saving..." : "Update Customer"}
+                                {submitting
+                                    ? "Saving..."
+                                    : showCreateForm
+                                        ? "Create Customer"
+                                        : "Update Customer"}
                             </button>
                             <button
                                 type="button"

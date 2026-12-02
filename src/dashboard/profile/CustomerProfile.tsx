@@ -1,15 +1,20 @@
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { getCurrentUser } from "../../auth/auth.ts";
+import AccountSettings from "./AccountSettings.tsx";
 import "../dashboard.css";
 
 export default function CustomerProfile() {
     const navigate = useNavigate();
     const user = getCurrentUser();
-    const extraUser = user as (typeof user & { phone?: string }) | null;
 
-    const displayName =
-        user?.name || user?.fullName || user?.email?.split("@")[0] || "Customer";
-    const email = user?.email || "—";
+    const [displayName, setDisplayName] = useState<string>(
+        user?.name || user?.fullName || user?.email?.split("@")[0] || "Customer"
+    );
+    const [email, setEmail] = useState<string>(user?.email || "—");
+    const [phone, setPhone] = useState<string>(
+        typeof user?.phone === "string" ? user.phone : ""
+    );
 
     return (
         <div className="dashboard-content" style={{ display: "grid", gap: "20px" }}>
@@ -47,9 +52,9 @@ export default function CustomerProfile() {
                     <p>
                         <strong>Email:</strong> {email}
                     </p>
-                    {extraUser?.phone && (
+                    {phone && (
                         <p>
-                            <strong>Phone:</strong> {extraUser.phone}
+                            <strong>Phone:</strong> {phone}
                         </p>
                     )}
                     <p>
@@ -57,6 +62,14 @@ export default function CustomerProfile() {
                     </p>
                 </div>
             </section>
+
+            <AccountSettings
+                onProfileChange={(p) => {
+                    setDisplayName(p.fullName || displayName);
+                    setEmail(p.email || email);
+                    setPhone(p.phone || "");
+                }}
+            />
 
             {/* 2. خانة فارغة لسجل الطلبات (Order History) */}
             <section className="dashboard-home-card">

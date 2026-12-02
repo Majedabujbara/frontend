@@ -105,8 +105,16 @@ export default function EmployeeAssignments() {
         event: SyntheticEvent<HTMLFormElement>
     ): Promise<void> {
         event.preventDefault();
-        if (!fullName.trim() || !email.trim() || !password) {
-            setError("Full name, email, and password are required.");
+        if (!fullName.trim() || !email.trim() || !password || !phone.trim()) {
+            setError("Full name, email, phone, and password are required.");
+            return;
+        }
+        if (!email.trim().toLowerCase().endsWith("@emp.com")) {
+            setError("Employee email must end with @emp.com.");
+            return;
+        }
+        if (!cafeteriaId) {
+            setError("Please choose a cafeteria for the new employee.");
             return;
         }
 
@@ -162,8 +170,12 @@ export default function EmployeeAssignments() {
         event.preventDefault();
         if (!editingEmp) return;
 
-        if (!fullName.trim() || !email.trim()) {
-            setError("Full name and email are required.");
+        if (!fullName.trim() || !email.trim() || !phone.trim()) {
+            setError("Full name, email, and phone are required.");
+            return;
+        }
+        if (!email.trim().toLowerCase().endsWith("@emp.com")) {
+            setError("Employee email must end with @emp.com.");
             return;
         }
 
@@ -182,7 +194,7 @@ export default function EmployeeAssignments() {
                 email: email.trim(),
                 phone: phone.trim() || undefined,
                 cafeteriaId: newCafId,
-            });
+            }, editingEmp.cafeteriaId);
 
             if (oldCafName !== newCafName && newCaf) {
                 logAdminAction({
@@ -355,7 +367,7 @@ export default function EmployeeAssignments() {
                                 type="email"
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
-                                placeholder="employee@luqmatna.com"
+                                placeholder="name@emp.com"
                                 required
                             />
                         </div>
@@ -368,6 +380,7 @@ export default function EmployeeAssignments() {
                                 value={phone}
                                 onChange={(e) => setPhone(e.target.value)}
                                 placeholder="0790000000"
+                                required
                             />
                         </div>
 
@@ -396,7 +409,11 @@ export default function EmployeeAssignments() {
                                 value={cafeteriaId}
                                 onChange={(e) => setCafeteriaId(e.target.value)}
                             >
-                                <option value="">-- Unassigned --</option>
+                                <option value="" disabled={showCreateForm}>
+                                    {showCreateForm
+                                        ? "-- Choose a cafeteria --"
+                                        : "-- Unassigned --"}
+                                </option>
                                 {cafeterias.map((caf) => (
                                     <option key={String(caf.id)} value={String(caf.id)}>
                                         {caf.name}
