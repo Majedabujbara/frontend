@@ -272,7 +272,7 @@ export async function assignEmployeeToCafeteria(
     cafeteriaId: number
 ): Promise<EmployeeUser> {
     const data = await apiRequest<RawUser>(
-        `/api/employees/${employeeId}/cafeteria`,
+        `/api/admin/employees/${employeeId}/cafeteria`,
         {
             method: "PUT",
             body: JSON.stringify({ cafeteriaId: Number(cafeteriaId) }),
@@ -290,21 +290,9 @@ export async function deleteEmployee(employeeId: number | string): Promise<void>
 }
 
 export async function getCustomers(): Promise<CustomerUser[]> {
-    try {
-        const data = await apiRequest<RawUser[] | null>("/api/customers");
-        if (Array.isArray(data)) {
-            return data
-                .map(normalizeCustomer)
-                .filter((c) => !c.deleted && c.active !== false);
-        }
-    } catch {
-        // Fallback to /api/users
-    }
-
-    const users = await apiRequest<RawUser[] | null>("/api/users");
-    if (!Array.isArray(users)) return [];
-    return users
-        .filter((u) => String(u.role || "").toUpperCase() === "CUSTOMER")
+    const data = await apiRequest<RawUser[] | null>("/api/admin/customers");
+    if (!Array.isArray(data)) return [];
+    return data
         .map(normalizeCustomer)
         .filter((c) => !c.deleted && c.active !== false);
 }
@@ -318,7 +306,7 @@ export async function updateCustomer(
     }
 ): Promise<CustomerUser> {
     const data = await requestWithUserFallback<RawUser>(
-        `/api/customers/${customerId}`,
+        `/api/admin/customers/${customerId}`,
         `/api/users/${customerId}`,
         {
             method: "PUT",
@@ -335,7 +323,7 @@ export async function updateCustomer(
 
 export async function deleteCustomer(customerId: number | string): Promise<void> {
     await requestWithUserFallback<void>(
-        `/api/customers/${customerId}`,
+        `/api/admin/customers/${customerId}`,
         `/api/users/${customerId}`,
         { method: "DELETE" }
     );

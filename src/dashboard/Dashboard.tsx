@@ -10,7 +10,7 @@ import {
 import { wipeSessionAndRedirect } from "../auth/RouteGuards.tsx";
 import "./dashboard.css";
 
-type IconName = "home" | "cafeteria" | "users";
+type IconName = "home" | "cafeteria" | "users" | "products";
 
 interface NavItem {
     label: string;
@@ -51,6 +51,16 @@ function Icon({ name }: { name: IconName }) {
         );
     }
 
+    if (name === "products") {
+        return (
+            <svg {...props}>
+                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+                <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+                <line x1="12" y1="22.08" x2="12" y2="12" />
+            </svg>
+        );
+    }
+
     return (
         <svg {...props}>
             <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
@@ -66,6 +76,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
         { label: "Cafeterias", path: "/admin/cafeterias", icon: "cafeteria" },
         { label: "Employees", path: "/admin/employees", icon: "users" },
         { label: "Customers", path: "/admin/customers", icon: "users" },
+        { label: "Products", path: "/admin/items", icon: "products" },
     ],
     EMPLOYEE: [
         { label: "My Cafeteria", path: "/employee/dashboard", icon: "cafeteria" },
@@ -161,7 +172,7 @@ export default function Dashboard() {
                         <strong>Need a hand?</strong>
                         <span>
                             {role === "ADMIN"
-                                ? "Manage university cafeterias, staff, and customers."
+                                ? "Manage university cafeterias, staff, customers, and products."
                                 : role === "EMPLOYEE"
                                     ? "View details for your assigned cafeteria."
                                     : "Browse available campus cafeterias."}
