@@ -4,7 +4,7 @@ import { authApi, type RegisterRequest } from "@/api/auth";
 import { paths } from "@/app/paths";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
-import { TextField } from "@/components/ui/TextField";
+import { TextField } from "@/components/ui/Field";
 import { errorMessage, fieldErrors } from "@/lib/errors";
 
 /**

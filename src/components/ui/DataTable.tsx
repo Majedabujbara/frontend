@@ -6,19 +6,16 @@ export interface Column<T> {
   className?: string;
 }
 
+/** Plain table. Empty-state handling is left to the caller (it differs for "no data" vs "no matches"). */
 export function DataTable<T>({
   rows,
   columns,
   rowKey,
-  emptyMessage = "Nothing here yet.",
 }: {
   rows: readonly T[];
   columns: readonly Column<T>[];
   rowKey: (row: T) => Key;
-  emptyMessage?: string;
 }) {
-  if (rows.length === 0) return <p className="text-sm text-muted">{emptyMessage}</p>;
-
   return (
     <div className="overflow-x-auto rounded-xl border border-line bg-white">
       <table className="w-full text-left text-sm">
@@ -33,7 +30,7 @@ export function DataTable<T>({
         </thead>
         <tbody className="divide-y divide-line">
           {rows.map((row) => (
-            <tr key={rowKey(row)}>
+            <tr key={rowKey(row)} className="hover:bg-field/60">
               {columns.map((column) => (
                 <td key={column.header} className={`px-4 py-3 ${column.className ?? ""}`}>
                   {column.cell(row)}

@@ -16,10 +16,10 @@ export function AdminOverviewPage() {
       itemsApi.list(signal),
     ]);
     return [
-      { label: "Cafeterias", value: cafeterias.length, to: paths.admin.cafeterias },
-      { label: "Employees", value: employees.length, to: paths.admin.employees },
-      { label: "Customers", value: customers.length, to: paths.admin.customers },
-      { label: "Active items", value: items.length, to: paths.admin.items },
+      { label: "Cafeterias", value: cafeterias.length, to: paths.cafeterias },
+      { label: "Employees", value: employees.length, to: paths.employees },
+      { label: "Customers", value: customers.length, to: paths.customers },
+      { label: "Active items", value: items.length, to: paths.items },
     ];
   }, []);
 

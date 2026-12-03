@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
-import { navigationByRole, roleLabels } from "@/app/navigation";
+import { navigationFor, roleLabels } from "@/app/navigation";
 import { paths } from "@/app/paths";
 import { useAuth, useCurrentUser } from "@/auth/AuthContext";
 import { Button } from "@/components/ui/Button";
@@ -27,11 +27,10 @@ export function AppLayout() {
         <p className="mb-8 px-3 text-lg font-semibold text-brand">Luqmatna</p>
 
         <nav aria-label="Main" className="flex flex-col gap-1">
-          {navigationByRole[user.role].map((item) => (
+          {navigationFor(user).map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
-              end={item.end}
               className={({ isActive }) =>
                 `rounded-lg px-3 py-2 text-sm transition-colors ${
                   isActive ? "bg-sand font-medium text-brand-dark" : "text-muted hover:bg-field hover:text-ink"

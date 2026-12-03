@@ -6,28 +6,32 @@ export const paths = {
   login: "/login",
   register: "/register",
   profile: "/profile",
-  admin: {
-    overview: "/admin",
-    cafeterias: "/admin/cafeterias",
-    employees: "/admin/employees",
-    customers: "/admin/customers",
-    items: "/admin/items",
-  },
-  employee: {
-    cafeteria: "/employee",
-  },
-  customer: {
-    home: "/customer",
-  },
+  overview: "/overview",
+  items: "/items",
+  cafeterias: "/cafeterias",
+  cafeteria: (id: number) => `/cafeterias/${id}`,
+  employees: "/employees",
+  employee: (id: number) => `/employees/${id}`,
+  customers: "/customers",
+  customer: (id: number) => `/customers/${id}`,
 } as const;
 
-export function homePathFor(role: Role): string {
-  switch (role) {
+/** Route patterns for parameterised paths (used only by the router). */
+export const routePatterns = {
+  cafeteria: "/cafeterias/:cafeteriaId",
+  employee: "/employees/:employeeId",
+  customer: "/customers/:customerId",
+} as const;
+
+/** Landing page after sign-in. */
+export function homePathFor(user: { role: Role; cafeteriaId: number | null }): string {
+  switch (user.role) {
     case "ADMIN":
-      return paths.admin.overview;
+      return paths.overview;
     case "EMPLOYEE":
-      return paths.employee.cafeteria;
+      // An employee can only read their assigned cafeteria (CafeteriaService).
+      return user.cafeteriaId != null ? paths.cafeteria(user.cafeteriaId) : paths.cafeterias;
     case "CUSTOMER":
-      return paths.customer.home;
+      return paths.cafeterias;
   }
 }

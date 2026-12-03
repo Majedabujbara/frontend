@@ -4,7 +4,7 @@ import { homePathFor, paths } from "@/app/paths";
 import { useAuth } from "@/auth/AuthContext";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
-import { TextField } from "@/components/ui/TextField";
+import { TextField } from "@/components/ui/Field";
 import { errorMessage, fieldErrors } from "@/lib/errors";
 
 interface LocationState {
@@ -26,7 +26,7 @@ export function LoginPage() {
     setError(null);
     try {
       const user = await login(String(form.get("email")).trim(), String(form.get("password")));
-      navigate(state.from ?? homePathFor(user.role), { replace: true });
+      navigate(state.from ?? homePathFor(user), { replace: true });
     } catch (err) {
       setError(err);
       setSubmitting(false);

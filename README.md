@@ -23,28 +23,53 @@ The backend's CORS policy allows `http://localhost:5173` and `http://localhost:3
 src/
   main.tsx              Entry point
   styles.css            Tailwind + Luqmatna theme tokens
-  app/                  Composition: App, router (route tree), paths, role navigation
+  app/                  Composition: App (providers), router, paths, role navigation
   api/                  Typed 1:1 mirror of the backend REST API
     http.ts             fetch wrapper, ApiError, token attach + refresh-on-401
-    auth.ts users.ts cafeterias.ts admin.ts assignments.ts items.ts
-  auth/                 Session: in-memory token, refresh, AuthProvider/useAuth, route guards
+    auth.ts users.ts cafeterias.ts admin.ts items.ts
+  auth/                 Session (in-memory token, refresh), AuthProvider/useAuth, guards, permissions
   components/
-    layout/             AppLayout (signed-in shell), AuthLayout (login/register)
-    ui/                 Small shared primitives (Button, TextField, DataTable, AsyncView, …)
-  lib/                  Framework-free helpers (useAsync, error and format helpers)
-  pages/                One component per route, grouped by who can reach it
-    auth/ admin/ employee/ customer/  + ProfilePage, NotFoundPage
+    layout/             App shells + one folder per functional area
+      AppLayout.tsx     Signed-in shell (role-based sidebar)
+      AuthLayout.tsx    Login / register card
+      cafeteria/        All roles: list, detail + staff, create/edit/delete (admin)
+      employee/         Admin: list, filter, detail, create/edit, reassign, delete
+      customer/         Admin: list, detail, create/edit, delete
+    ui/                 Shared primitives: Dialog, FormDialog, ConfirmDialog, Field, DataTable,
+                        ListToolbar, Pagination, Toast, AsyncView, EmptyState, ...
+  lib/                  Hooks and helpers: useAsync, useMutation, useListQuery, useFormValues, ...
+  pages/                Screens outside the three areas: auth, admin overview, items, profile, 404
 ```
+
+Each area folder exports a `routes.tsx` that `app/router.tsx` mounts. Views own their data
+loading (`useAsync`) and dialogs; record dialogs that both the list and the detail view need are
+grouped in `<Area>Dialogs.tsx`.
+
+### Who can do what
+
+| Area | ADMIN | EMPLOYEE | CUSTOMER |
+| --- | --- | --- | --- |
+| Cafeterias | list, view, create, edit, delete | own cafeteria only (backend-enforced) | list, view |
+| Employees | full management | — | — |
+| Customers | full management | — | — |
+| Menu (items) | view | view | view |
+| Profile | edit name/phone, change password | same | same |
+
+Rules live in `auth/permissions.ts`, each citing the backend restriction it mirrors.
 
 ### Conventions
 
 - **The backend is the source of truth.** Each `api/*.ts` file maps to one backend controller and declares
   its request/response DTOs exactly as serialized. Change these only when the backend changes.
-- Pages call `api/*` directly; there is no extra service layer between them.
+- Views call `api/*` directly; there is no extra service layer between them.
 - Import with the `@/` alias (configured once in `tsconfig.app.json`; Vite reads it via `resolve.tsconfigPaths`).
 - Route URLs come from `app/paths.ts`; never hard-code path strings.
-- Field validation is enforced by the backend. Forms show `ApiError.fieldErrors` next to each field
-  instead of duplicating the backend's regexes.
+- **Validation:** forms use native constraints that mirror the DTO annotations (`@NotBlank` → `required`,
+  `@Size` → `minLength`/`maxLength`). Format rules (regexes, domain rules, uniqueness) stay on the backend;
+  its per-field messages appear under each field, and hints describe the format in words.
+- **Lists:** no backend endpoint accepts paging or search parameters, so search, filters and pagination are
+  client-side over the full list (`useListQuery`), with their state stored in the URL.
+- After a successful write: show a toast, close the dialog, reload the affected data.
 
 ### Authentication
 
@@ -56,10 +81,14 @@ src/
 
 ## Backend notes that affect the UI
 
-- No `POST /api/items` yet: the item catalog can be listed, updated and soft-deleted, not created.
-- `/api/items` update/delete are not role-restricted on the backend; the UI exposes them to admins only.
-- Employees appear in two shapes: `/api/admin/employees` (`fullName`, `cafeteriaName`) and
-  `/api/employees` (`name`, nested `cafeteria`). Both are typed in `api/admin.ts` and `api/assignments.ts`.
-- `/api/admin/cafeterias` duplicates `/api/cafeterias` reads/delete and is not mirrored.
-- `/api/roles` (admin) is not mirrored; roles are the fixed `Role` union in `api/auth.ts`.
-- An EMPLOYEE can only read their own cafeteria; other ids return 403.
+- **Items:** there is no `POST /api/items`, so items can't be created. Update and delete exist but aren't
+  role-restricted on the backend; the UI shows the menu read-only for now.
+- **Cascading deletes:** deleting a cafeteria soft-deletes every employee assigned to it and ends their sessions.
+  The delete dialog loads the cafeteria first and states how many accounts are affected.
+- **Employees** must be created inside a cafeteria. An admin can't change an employee's password; only the
+  employee can, from their profile. Reassigning to the current cafeteria returns 409, so the UI doesn't offer it.
+- **`/api/employees`** (assignment controller) duplicates the admin employee endpoints and fails if any
+  employee has no cafeteria, so it isn't used. **`/api/admin/cafeterias`** and **`/api/roles`** aren't mirrored either.
+- **Cafeteria staff contacts** (name, email, phone) are returned by `GET /api/cafeterias/{id}` to every role,
+  customers included, and the UI shows what the backend returns.
+- **Customers** have no data beyond their account (no orders or history exist in the backend).

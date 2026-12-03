@@ -15,7 +15,7 @@ export function RequireAuth() {
 /** Signed-out users only (login, register). */
 export function RequireGuest() {
   const { user } = useAuth();
-  if (user) return <Navigate to={homePathFor(user.role)} replace />;
+  if (user) return <Navigate to={homePathFor(user)} replace />;
   return <Outlet />;
 }
 
@@ -23,12 +23,12 @@ export function RequireGuest() {
 export function RequireRole({ roles }: { roles: readonly Role[] }) {
   const { user } = useAuth();
   if (!user) return <Navigate to={paths.login} replace />;
-  if (!roles.includes(user.role)) return <Navigate to={homePathFor(user.role)} replace />;
+  if (!roles.includes(user.role)) return <Navigate to={homePathFor(user)} replace />;
   return <Outlet />;
 }
 
 /** Index route: send each role to its landing page. */
 export function RoleHomeRedirect() {
   const { user } = useAuth();
-  return <Navigate to={user ? homePathFor(user.role) : paths.login} replace />;
+  return <Navigate to={user ? homePathFor(user) : paths.login} replace />;
 }
