@@ -1,0 +1,22 @@
+@import "tailwindcss";
+
+/* Luqmatna palette (carried over from the previous UI). Used as Tailwind utilities: bg-cream, text-ink, border-line, ... */
+@theme {
+  --font-sans: Tahoma, Arial, sans-serif;
+
+  --color-cream: #f7f3ec;
+  --color-ink: #29251f;
+  --color-muted: #81796f;
+  --color-line: #e9e2d6;
+  --color-field: #faf8f4;
+  --color-sand: #f5ead8;
+  --color-brand: #a8661d;
+  --color-brand-dark: #8c5316;
+  --color-danger: #b42318;
+}
+
+@layer base {
+  body {
+    @apply bg-cream font-sans text-ink antialiased;
+  }
+}
