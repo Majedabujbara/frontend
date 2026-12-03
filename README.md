@@ -29,21 +29,36 @@ src/
     auth.ts users.ts cafeterias.ts admin.ts items.ts
   auth/                 Session (in-memory token, refresh), AuthProvider/useAuth, guards, permissions
   components/
-    layout/             App shells + one folder per functional area
+    layout/             Centralized, reusable page building blocks
       AppLayout.tsx     Signed-in shell (role-based sidebar)
       AuthLayout.tsx    Login / register card
-      cafeteria/        All roles: list, detail + staff, create/edit/delete (admin)
-      employee/         Admin: list, filter, detail, create/edit, reassign, delete
-      customer/         Admin: list, detail, create/edit, delete
-    ui/                 Shared primitives: Dialog, FormDialog, ConfirmDialog, Field, DataTable,
-                        ListToolbar, Pagination, Toast, AsyncView, EmptyState, ...
-  lib/                  Hooks and helpers: useAsync, useMutation, useListQuery, useFormValues, ...
-  pages/                Screens outside the three areas: auth, admin overview, items, profile, 404
+      ResourcePage      Header + list (loading/error) + slot for the page's dialogs
+      ResourceTable     Search, filters, table, row actions, pagination, empty states
+      ResourceFormDialog    Create/edit form described by a FormField[] config
+      ResourceDetailsDialog Full record view: details, extra sections, actions
+      resource.ts       Shared types (Action, RowAction, FilterConfig, FormField, DetailItem)
+    ui/                 Primitives: Dialog, FormDialog, ConfirmDialog, Field, DataTable, Toast, ...
+  lib/                  Hooks and helpers: useAsync, useMutation, useListQuery, useViewParam, ...
+  pages/
+    admin/Cafeteria.tsx  Cafeteria config + state (all roles; management for admins)
+    admin/Employee.tsx   Employee config + state (admin)
+    admin/Customer.tsx   Customer config + state (admin)
+    admin/AdminOverviewPage.tsx, auth/, ItemsPage, ProfilePage, NotFoundPage
 ```
 
-Each area folder exports a `routes.tsx` that `app/router.tsx` mounts. Views own their data
-loading (`useAsync`) and dialogs; record dialogs that both the list and the detail view need are
-grouped in `<Area>Dialogs.tsx`.
+### Resource pages
+
+`components/layout/` holds the behaviour; each `pages/admin/*.tsx` file holds only what is specific
+to its entity:
+
+- **data:** `useAsync` calls to its `api/*` module
+- **configuration:** `columns`, form `fields`, `filters`, row and detail `actions`
+- **state:** one `dialog` state (`create | edit | delete | …`) and the viewed record (`?view=<id>`)
+- **functions:** submit handlers that map form values to the backend request, plus `done()` (toast, close, reload)
+
+Record details open as a dialog on the list page (`/customers?view=12`), so every view is a single
+component and stays linkable. Cross-entity navigation also uses URLs: `/employees?cafeteria=3`
+filters the list, and the create form preselects that cafeteria.
 
 ### Who can do what
 

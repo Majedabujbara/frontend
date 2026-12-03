@@ -2,10 +2,10 @@ import { createBrowserRouter } from "react-router-dom";
 import { RequireAuth, RequireGuest, RequireRole, RoleHomeRedirect } from "@/auth/guards";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { AuthLayout } from "@/components/layout/AuthLayout";
-import { cafeteriaRoutes } from "@/components/layout/cafeteria/routes";
-import { customerRoutes } from "@/components/layout/customer/routes";
-import { employeeRoutes } from "@/components/layout/employee/routes";
 import { AdminOverviewPage } from "@/pages/admin/AdminOverviewPage";
+import { CafeteriaPage } from "@/pages/admin/Cafeteria";
+import { CustomerPage } from "@/pages/admin/Customer";
+import { EmployeePage } from "@/pages/admin/Employee";
 import { LoginPage } from "@/pages/auth/LoginPage";
 import { RegisterPage } from "@/pages/auth/RegisterPage";
 import { ItemsPage } from "@/pages/ItemsPage";
@@ -36,11 +36,16 @@ export const router = createBrowserRouter([
           // Every signed-in role
           { path: paths.profile, element: <ProfilePage /> },
           { path: paths.items, element: <ItemsPage /> },
-          ...cafeteriaRoutes,
+          // Read-only for non-admins; management actions are gated inside the page.
+          { path: paths.cafeterias, element: <CafeteriaPage /> },
           // ADMIN only
           {
             element: <RequireRole roles={["ADMIN"]} />,
-            children: [{ path: paths.overview, element: <AdminOverviewPage /> }, ...employeeRoutes, ...customerRoutes],
+            children: [
+              { path: paths.overview, element: <AdminOverviewPage /> },
+              { path: paths.employees, element: <EmployeePage /> },
+              { path: paths.customers, element: <CustomerPage /> },
+            ],
           },
         ],
       },

@@ -9,18 +9,14 @@ export const paths = {
   overview: "/overview",
   items: "/items",
   cafeterias: "/cafeterias",
-  cafeteria: (id: number) => `/cafeterias/${id}`,
   employees: "/employees",
-  employee: (id: number) => `/employees/${id}`,
   customers: "/customers",
-  customer: (id: number) => `/customers/${id}`,
-} as const;
-
-/** Route patterns for parameterised paths (used only by the router). */
-export const routePatterns = {
-  cafeteria: "/cafeterias/:cafeteriaId",
-  employee: "/employees/:employeeId",
-  customer: "/customers/:customerId",
+  /** A record's details open as a dialog on its list page (?view=<id>). */
+  cafeteria: (id: number) => `/cafeterias?view=${id}`,
+  employee: (id: number) => `/employees?view=${id}`,
+  customer: (id: number) => `/customers?view=${id}`,
+  /** Employees list filtered to one cafeteria; "New employee" preselects it. */
+  employeesOf: (cafeteriaId: number) => `/employees?cafeteria=${cafeteriaId}`,
 } as const;
 
 /** Landing page after sign-in. */
