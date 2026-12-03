@@ -56,7 +56,7 @@ export default function AdminDashboard() {
     const assignedCount = employees.filter(
         (emp) => emp.cafeteriaId != null && String(emp.cafeteriaId).trim() !== ""
     ).length;
-    const unassignedCount = Math.max(employees.length - assignedCount, 0);
+
     const adminName: string =
         typeof user?.name === "string" && user.name.trim()
             ? user.name
@@ -99,13 +99,6 @@ export default function AdminDashboard() {
                         <span className="dashboard-stat-label">Assigned Staff</span>
                         <strong className="dashboard-stat-value">
                             {loading ? "..." : assignedCount}
-                        </strong>
-                    </div>
-
-                    <div className="dashboard-stat-card">
-                        <span className="dashboard-stat-label">Unassigned Staff</span>
-                        <strong className="dashboard-stat-value">
-                            {loading ? "..." : unassignedCount}
                         </strong>
                     </div>
 

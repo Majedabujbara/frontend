@@ -1,8 +1,7 @@
-import { useEffect, useState, type SyntheticEvent } from "react";
+import { useEffect, useState } from "react";
 import {
     deleteCustomer,
     getCustomers,
-    updateCustomer,
     type CustomerUser,
 } from "../../api/cafeteriaService.ts";
 import { logAdminAction } from "../../api/activityHistory.ts";
@@ -18,20 +17,13 @@ export default function CustomerManagement() {
 
     const [customers, setCustomers] = useState<CustomerUser[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
-    const [submitting, setSubmitting] = useState<boolean>(false);
     const [error, setError] = useState<string>("");
     const [success, setSuccess] = useState<string>("");
 
     const [selectedCustomer, setSelectedCustomer] =
         useState<CustomerUser | null>(null);
-    const [editingCustomer, setEditingCustomer] =
-        useState<CustomerUser | null>(null);
     const [confirmDeleteCust, setConfirmDeleteCust] =
         useState<CustomerUser | null>(null);
-
-    const [fullName, setFullName] = useState<string>("");
-    const [email, setEmail] = useState<string>("");
-    const [phone, setPhone] = useState<string>("");
 
     async function fetchCustomers(): Promise<void> {
         setLoading(true);
@@ -50,63 +42,6 @@ export default function CustomerManagement() {
     useEffect(() => {
         void fetchCustomers();
     }, []);
-
-    function resetForm(): void {
-        setEditingCustomer(null);
-        setFullName("");
-        setEmail("");
-        setPhone("");
-    }
-
-    function handleEdit(customer: CustomerUser): void {
-        setEditingCustomer(customer);
-        setFullName(customer.fullName || customer.name || "");
-        setEmail(customer.email || "");
-        setPhone(customer.phone || "");
-        setError("");
-        setSuccess("");
-    }
-
-    async function handleSubmit(
-        event: SyntheticEvent<HTMLFormElement>
-    ): Promise<void> {
-        event.preventDefault();
-        if (!editingCustomer) return;
-
-        if (!fullName.trim() || !email.trim()) {
-            setError("Customer name and email are required.");
-            return;
-        }
-
-        setSubmitting(true);
-        setError("");
-        setSuccess("");
-
-        try {
-            await updateCustomer(editingCustomer.id, {
-                name: fullName.trim(),
-                email: email.trim(),
-                phone: phone.trim() || undefined,
-            });
-
-            logAdminAction({
-                category: "CUSTOMER",
-                action: "Edit Customer",
-                targetName: fullName.trim(),
-                details: `Updated customer account (${email.trim()})`,
-                performedBy: adminName,
-            });
-
-            resetForm();
-            setSuccess("Customer updated successfully.");
-            await fetchCustomers();
-        } catch (err) {
-            const apiErr = err as ApiError;
-            setError(apiErr?.message || "Failed to update customer.");
-        } finally {
-            setSubmitting(false);
-        }
-    }
 
     async function handleConfirmDelete(): Promise<void> {
         if (!confirmDeleteCust) return;
@@ -127,7 +62,6 @@ export default function CustomerManagement() {
                 performedBy: adminName,
             });
 
-            if (editingCustomer?.id === targetId) resetForm();
             if (selectedCustomer?.id === targetId) setSelectedCustomer(null);
             setConfirmDeleteCust(null);
             setSuccess("Customer deleted successfully.");
@@ -145,7 +79,7 @@ export default function CustomerManagement() {
                 <span className="dashboard-eyebrow">CUSTOMERS</span>
                 <h2 className="dashboard-title">Customer Management</h2>
                 <p className="dashboard-subtitle">
-                    View registered customers, inspect details, update info, or remove accounts.
+                    View registered customers, inspect details, or remove accounts.
                 </p>
 
                 {error && (
@@ -201,59 +135,6 @@ export default function CustomerManagement() {
                     </div>
                 )}
 
-                {editingCustomer && (
-                    <form onSubmit={handleSubmit} className="dashboard-form-grid">
-                        <div className="dashboard-field">
-                            <label htmlFor="cust-name">Full Name</label>
-                            <input
-                                id="cust-name"
-                                type="text"
-                                value={fullName}
-                                onChange={(e) => setFullName(e.target.value)}
-                                required
-                            />
-                        </div>
-
-                        <div className="dashboard-field">
-                            <label htmlFor="cust-email">Email</label>
-                            <input
-                                id="cust-email"
-                                type="email"
-                                value={email}
-                                onChange={(e) => setEmail(e.target.value)}
-                                required
-                            />
-                        </div>
-
-                        <div className="dashboard-field">
-                            <label htmlFor="cust-phone">Phone Number</label>
-                            <input
-                                id="cust-phone"
-                                type="tel"
-                                value={phone}
-                                onChange={(e) => setPhone(e.target.value)}
-                            />
-                        </div>
-
-                        <div className="dashboard-form-actions">
-                            <button
-                                type="submit"
-                                disabled={submitting}
-                                className="dashboard-primary"
-                            >
-                                {submitting ? "Saving..." : "Update Customer"}
-                            </button>
-                            <button
-                                type="button"
-                                className="dashboard-secondary"
-                                onClick={resetForm}
-                            >
-                                Cancel
-                            </button>
-                        </div>
-                    </form>
-                )}
-
                 <div className="dashboard-table-wrap">
                     {loading ? (
                         <p className="dashboard-muted">Loading customers...</p>
@@ -284,13 +165,6 @@ export default function CustomerManagement() {
                                             onClick={() => setSelectedCustomer(cust)}
                                         >
                                             Show
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className="dashboard-secondary"
-                                            onClick={() => handleEdit(cust)}
-                                        >
-                                            Edit
                                         </button>
                                         <button
                                             type="button"
