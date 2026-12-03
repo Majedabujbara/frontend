@@ -17,6 +17,43 @@ import { type ApiError } from "../../api/apiClient.ts";
 import DeleteConfirmBanner from "./DeleteConfirmBanner.tsx";
 import "../dashboard.css";
 
+const PHONE_REGEX = /^07[789]\d{7}$/;
+const EMP_EMAIL_REGEX = /^[A-Za-z0-9._%+-]+@emp\.com$/i;
+const FULL_NAME_REGEX = /^[A-Za-z\u0600-\u06FF\s]{3,75}$/;
+
+function extractDetailedError(err: unknown, fallback: string): string {
+    const apiErr = err as ApiError & {
+        errors?: unknown[] | Record<string, unknown>;
+    };
+    const base = apiErr?.message || fallback;
+
+    if (Array.isArray(apiErr?.errors) && apiErr.errors.length > 0) {
+        const list = apiErr.errors
+            .map((item) =>
+                typeof item === "string"
+                    ? item
+                    : (item as { message?: string; defaultMessage?: string } | null)
+                        ?.message ||
+                    (item as { defaultMessage?: string } | null)
+                        ?.defaultMessage ||
+                    JSON.stringify(item)
+            )
+            .filter(Boolean)
+            .join(" | ");
+        return list ? `${base} (${list})` : base;
+    }
+
+    if (apiErr?.errors && typeof apiErr.errors === "object") {
+        const entries = Object.entries(apiErr.errors)
+            .filter(([, v]) => Boolean(v))
+            .map(([k, v]) => `${k}: ${String(v)}`)
+            .join(" | ");
+        return entries ? `${base} (${entries})` : base;
+    }
+
+    return base;
+}
+
 export default function EmployeeAssignments() {
     const user = getCurrentUser();
     const adminName =
@@ -52,8 +89,7 @@ export default function EmployeeAssignments() {
             setEmployees(emps);
             setCafeterias(cafs);
         } catch (err) {
-            const apiErr = err as ApiError;
-            setError(apiErr?.message || "Could not load employees.");
+            setError(extractDetailedError(err, "Could not load employees."));
         } finally {
             setLoading(false);
         }
@@ -72,9 +108,7 @@ export default function EmployeeAssignments() {
         return found ? found.name : `Cafeteria #${emp.cafeteriaId}`;
     }
 
-    function resetForm(): void {
-        setShowCreateForm(false);
-        setEditingEmp(null);
+    function clearFormFields(): void {
         setFullName("");
         setEmail("");
         setPhone("");
@@ -82,8 +116,19 @@ export default function EmployeeAssignments() {
         setCafeteriaId("");
     }
 
+    function resetForm(): void {
+        setShowCreateForm(false);
+        setEditingEmp(null);
+        clearFormFields();
+    }
+
     function openCreate(): void {
-        resetForm();
+        setEditingEmp(null);
+        setFullName("");
+        setEmail("");
+        setPhone("");
+        setPassword("");
+        setCafeteriaId(cafeterias.length > 0 ? String(cafeterias[0].id) : "");
         setShowCreateForm(true);
         setError("");
         setSuccess("");
@@ -105,8 +150,33 @@ export default function EmployeeAssignments() {
         event: SyntheticEvent<HTMLFormElement>
     ): Promise<void> {
         event.preventDefault();
-        if (!fullName.trim() || !email.trim() || !password) {
+        const trimmedName = fullName.trim().replace(/\s+/g, " ");
+        const trimmedEmail = email.trim().toLowerCase();
+        const trimmedPhone = phone.trim();
+        const chosenCafId = cafeteriaId ? Number(cafeteriaId) : 0;
+
+        if (!trimmedName || !trimmedEmail || !password) {
             setError("Full name, email, and password are required.");
+            return;
+        }
+        if (!FULL_NAME_REGEX.test(trimmedName)) {
+            setError(
+                "Full name must be between 3 and 75 characters using letters and spaces only."
+            );
+            return;
+        }
+        if (!EMP_EMAIL_REGEX.test(trimmedEmail)) {
+            setError("Employee email must end with @emp.com.");
+            return;
+        }
+        if (!PHONE_REGEX.test(trimmedPhone)) {
+            setError(
+                "Phone number must be a valid 10-digit Jordanian number starting with 077, 078, or 079."
+            );
+            return;
+        }
+        if (!chosenCafId || chosenCafId <= 0) {
+            setError("Please select an active cafeteria for the employee.");
             return;
         }
 
@@ -115,13 +185,14 @@ export default function EmployeeAssignments() {
         setSuccess("");
 
         try {
-            const chosenCafId = cafeteriaId ? Number(cafeteriaId) : null;
-            const chosenCaf = cafeterias.find((c) => Number(c.id) === chosenCafId);
+            const chosenCaf = cafeterias.find(
+                (c) => Number(c.id) === chosenCafId
+            );
 
             await createEmployeeAccount({
-                name: fullName.trim(),
-                email: email.trim(),
-                phone: phone.trim() || undefined,
+                name: trimmedName,
+                email: trimmedEmail,
+                phone: trimmedPhone,
                 password,
                 cafeteriaId: chosenCafId,
             });
@@ -129,28 +200,29 @@ export default function EmployeeAssignments() {
             logAdminAction({
                 category: "EMPLOYEE_CREATE",
                 action: "Create Employee",
-                targetName: fullName.trim(),
+                targetName: trimmedName,
                 details: chosenCaf
-                    ? `Created employee (${email.trim()}) and assigned to ${chosenCaf.name}`
-                    : `Created employee account (${email.trim()})`,
+                    ? `Created employee (${trimmedEmail}) and assigned to ${chosenCaf.name}`
+                    : `Created employee account (${trimmedEmail})`,
                 performedBy: adminName,
             });
 
             if (chosenCaf) {
                 logEmployeeTransfer({
-                    employeeEmail: email.trim(),
-                    employeeName: fullName.trim(),
+                    employeeEmail: trimmedEmail,
+                    employeeName: trimmedName,
                     fromCafeteria: "Unassigned",
                     toCafeteria: chosenCaf.name,
                 });
             }
 
-            resetForm();
+            setShowCreateForm(false);
+            setEditingEmp(null);
+            clearFormFields();
             setSuccess("Employee created and assigned successfully.");
             await loadData();
         } catch (err) {
-            const apiErr = err as ApiError;
-            setError(apiErr?.message || "Failed to create employee.");
+            setError(extractDetailedError(err, "Failed to create employee."));
         } finally {
             setSubmitting(false);
         }
@@ -162,8 +234,28 @@ export default function EmployeeAssignments() {
         event.preventDefault();
         if (!editingEmp) return;
 
-        if (!fullName.trim() || !email.trim()) {
+        const trimmedName = fullName.trim().replace(/\s+/g, " ");
+        const trimmedEmail = email.trim().toLowerCase();
+        const trimmedPhone = phone.trim();
+
+        if (!trimmedName || !trimmedEmail) {
             setError("Full name and email are required.");
+            return;
+        }
+        if (!FULL_NAME_REGEX.test(trimmedName)) {
+            setError(
+                "Full name must be between 3 and 75 characters using letters and spaces only."
+            );
+            return;
+        }
+        if (!EMP_EMAIL_REGEX.test(trimmedEmail)) {
+            setError("Employee email must end with @emp.com.");
+            return;
+        }
+        if (trimmedPhone && !PHONE_REGEX.test(trimmedPhone)) {
+            setError(
+                "Phone number must be a valid 10-digit Jordanian number starting with 077, 078, or 079."
+            );
             return;
         }
 
@@ -178,9 +270,9 @@ export default function EmployeeAssignments() {
             const newCafName = newCaf ? newCaf.name : "Unassigned";
 
             await updateEmployee(editingEmp.id, {
-                name: fullName.trim(),
-                email: email.trim(),
-                phone: phone.trim() || undefined,
+                name: trimmedName,
+                email: trimmedEmail,
+                phone: trimmedPhone || undefined,
                 cafeteriaId: newCafId,
             });
 
@@ -188,15 +280,15 @@ export default function EmployeeAssignments() {
                 logAdminAction({
                     category: "EMPLOYEE_TRANSFER",
                     action: "Transfer Employee",
-                    targetName: fullName.trim(),
+                    targetName: trimmedName,
                     details: `Transferred from ${oldCafName} to ${newCafName}`,
                     performedBy: adminName,
                 });
 
                 logEmployeeTransfer({
                     employeeId: editingEmp.id,
-                    employeeEmail: email.trim(),
-                    employeeName: fullName.trim(),
+                    employeeEmail: trimmedEmail,
+                    employeeName: trimmedName,
                     fromCafeteria: oldCafName,
                     toCafeteria: newCafName,
                 });
@@ -204,18 +296,19 @@ export default function EmployeeAssignments() {
                 logAdminAction({
                     category: "EMPLOYEE_MANAGE",
                     action: "Edit Employee",
-                    targetName: fullName.trim(),
-                    details: `Updated employee details (${email.trim()})`,
+                    targetName: trimmedName,
+                    details: `Updated employee details (${trimmedEmail})`,
                     performedBy: adminName,
                 });
             }
 
-            resetForm();
+            setShowCreateForm(false);
+            setEditingEmp(null);
+            clearFormFields();
             setSuccess("Employee updated successfully.");
             await loadData();
         } catch (err) {
-            const apiErr = err as ApiError;
-            setError(apiErr?.message || "Failed to update employee.");
+            setError(extractDetailedError(err, "Failed to update employee."));
         } finally {
             setSubmitting(false);
         }
@@ -246,9 +339,8 @@ export default function EmployeeAssignments() {
             setSuccess("Employee deleted successfully.");
             await loadData();
         } catch (err) {
-            const apiErr = err as ApiError;
             setConfirmDeleteEmp(null);
-            setError(apiErr?.message || "Failed to delete employee.");
+            setError(extractDetailedError(err, "Failed to delete employee."));
         }
     }
 
@@ -344,6 +436,8 @@ export default function EmployeeAssignments() {
                                 value={fullName}
                                 onChange={(e) => setFullName(e.target.value)}
                                 placeholder="e.g. Ahmad Ali"
+                                minLength={3}
+                                maxLength={75}
                                 required
                             />
                         </div>
@@ -355,7 +449,7 @@ export default function EmployeeAssignments() {
                                 type="email"
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
-                                placeholder="employee@luqmatna.com"
+                                placeholder="employee@emp.com"
                                 required
                             />
                         </div>
@@ -367,7 +461,8 @@ export default function EmployeeAssignments() {
                                 type="tel"
                                 value={phone}
                                 onChange={(e) => setPhone(e.target.value)}
-                                placeholder="0790000000"
+                                placeholder="0791234567"
+                                required
                             />
                         </div>
 
@@ -380,6 +475,7 @@ export default function EmployeeAssignments() {
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
                                     placeholder="Enter password"
+                                    minLength={8}
                                     required
                                 />
                             </div>
@@ -395,8 +491,9 @@ export default function EmployeeAssignments() {
                                 id="emp-form-caf"
                                 value={cafeteriaId}
                                 onChange={(e) => setCafeteriaId(e.target.value)}
+                                required={showCreateForm}
                             >
-                                <option value="">-- Unassigned --</option>
+                                <option value="">-- Select Cafeteria --</option>
                                 {cafeterias.map((caf) => (
                                     <option key={String(caf.id)} value={String(caf.id)}>
                                         {caf.name}
