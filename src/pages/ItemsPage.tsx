@@ -24,7 +24,7 @@ export function ItemsPage() {
             <EmptyState title="No items on the menu yet" />
           ) : (
             <div className="max-w-xl">
-              <DataTable rows={rows} columns={columns} rowKey={(i) => i.itemId} />
+              <DataTable rows={rows} columns={columns} rowId={(i) => i.itemId} />
             </div>
           )
         }

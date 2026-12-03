@@ -9,7 +9,8 @@ import type { FilterConfig, RowAction } from "./resource";
 export interface ResourceTableProps<T> {
   rows: readonly T[];
   columns: readonly Column<T>[];
-  rowKey: (row: T) => string | number;
+  /** The backend identifier of the record; shown as the "#ID" column. */
+  rowId: (row: T) => number;
   /** Fields matched by the search box. */
   searchFields: (row: T) => readonly (string | null | undefined)[];
   searchPlaceholder: string;
@@ -24,7 +25,7 @@ export interface ResourceTableProps<T> {
 export function ResourceTable<T>({
   rows,
   columns,
-  rowKey,
+  rowId,
   searchFields,
   searchPlaceholder,
   filters = [],
@@ -94,7 +95,7 @@ export function ResourceTable<T>({
         </EmptyState>
       ) : (
         <>
-          <DataTable rows={query.rows} columns={allColumns} rowKey={rowKey} />
+          <DataTable rows={query.rows} columns={allColumns} rowId={rowId} />
           <Pagination page={query.page} pageCount={query.pageCount} total={query.total} onPage={query.setPage} />
         </>
       )}

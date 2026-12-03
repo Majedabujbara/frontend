@@ -65,7 +65,7 @@ export function CustomerPage() {
       onRetry={customers.reload}
       table={{
         columns,
-        rowKey: (c) => c.personId,
+        rowId: (c) => c.personId,
         searchFields: (c) => [c.fullName, c.email, c.phone],
         searchPlaceholder: "Search name, email or phone",
         empty: { title: "No customers yet", hint: "Customers appear here once they register or you create one." },
@@ -79,12 +79,12 @@ export function CustomerPage() {
         <ResourceDetailsDialog
           title="Customer"
           record={viewed}
+          recordId={(c) => c.personId}
           onClose={view.close}
           items={(c) => [
             { label: "Name", value: c.fullName },
             { label: "Email", value: c.email },
             { label: "Phone", value: c.phone },
-            { label: "Customer ID", value: c.personId },
           ]}
           actions={(c) => [
             { label: "Delete", onClick: () => remove(c), tone: "danger" },

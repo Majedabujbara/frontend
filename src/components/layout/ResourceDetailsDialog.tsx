@@ -6,10 +6,11 @@ import { Dialog } from "@/components/ui/Dialog";
 import type { AsyncState } from "@/lib/useAsync";
 import type { Action, DetailItem } from "./resource";
 
-/** Full view of one record: label/value pairs, optional extra content, and actions. */
+/** Full view of one record: its #ID, label/value pairs, optional extra content, and actions. */
 export function ResourceDetailsDialog<D>({
   title,
   record,
+  recordId,
   onRetry,
   items,
   actions = () => [],
@@ -18,6 +19,8 @@ export function ResourceDetailsDialog<D>({
 }: {
   title: string;
   record: AsyncState<D>;
+  /** The backend identifier of the record; always shown first as "#ID". */
+  recordId: (record: D) => number;
   onRetry?: () => void;
   items: (record: D) => readonly DetailItem[];
   actions?: (record: D) => readonly Action[];
@@ -43,7 +46,7 @@ export function ResourceDetailsDialog<D>({
       <AsyncView state={record} onRetry={onRetry}>
         {(data) => (
           <div className="flex flex-col gap-6">
-            <DetailList items={items(data)} />
+            <DetailList items={[{ label: "#ID", value: recordId(data) }, ...items(data)]} />
             {children?.(data)}
           </div>
         )}

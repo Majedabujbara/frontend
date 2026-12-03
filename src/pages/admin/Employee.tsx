@@ -126,7 +126,7 @@ export function EmployeePage() {
       onRetry={data.reload}
       table={{
         columns,
-        rowKey: (e) => e.id,
+        rowId: (e) => e.id,
         searchFields: (e) => [e.fullName, e.email, e.phone],
         searchPlaceholder: "Search name, email or phone",
         filters,

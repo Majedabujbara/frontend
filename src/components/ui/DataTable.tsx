@@ -1,4 +1,4 @@
-import type { Key, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 export interface Column<T> {
   header: string;
@@ -6,22 +6,32 @@ export interface Column<T> {
   className?: string;
 }
 
-/** Plain table. Empty-state handling is left to the caller (it differs for "no data" vs "no matches"). */
+/**
+ * Plain table. Every table starts with a "#ID" column showing `rowId`, the
+ * record's identifier from the backend, which also serves as the React key.
+ * Empty-state handling is left to the caller (it differs for "no data" vs "no matches").
+ */
 export function DataTable<T>({
   rows,
   columns,
-  rowKey,
+  rowId,
 }: {
   rows: readonly T[];
   columns: readonly Column<T>[];
-  rowKey: (row: T) => Key;
+  /** The backend identifier of the record (never an array index). */
+  rowId: (row: T) => number;
 }) {
+  const allColumns: readonly Column<T>[] = [
+    { header: "#ID", cell: (row) => rowId(row), className: "w-16 text-muted tabular-nums" },
+    ...columns,
+  ];
+
   return (
     <div className="overflow-x-auto rounded-xl border border-line bg-white">
       <table className="w-full text-left text-sm">
         <thead className="border-b border-line bg-field text-xs uppercase tracking-wide text-muted">
           <tr>
-            {columns.map((column) => (
+            {allColumns.map((column) => (
               <th key={column.header} scope="col" className={`px-4 py-3 font-medium ${column.className ?? ""}`}>
                 {column.header}
               </th>
@@ -30,8 +40,8 @@ export function DataTable<T>({
         </thead>
         <tbody className="divide-y divide-line">
           {rows.map((row) => (
-            <tr key={rowKey(row)} className="hover:bg-field/60">
-              {columns.map((column) => (
+            <tr key={rowId(row)} className="hover:bg-field/60">
+              {allColumns.map((column) => (
                 <td key={column.header} className={`px-4 py-3 ${column.className ?? ""}`}>
                   {column.cell(row)}
                 </td>

@@ -91,7 +91,7 @@ export function CafeteriaPage() {
       onRetry={cafeterias.reload}
       table={{
         columns,
-        rowKey: (c) => c.cafeteriaId,
+        rowId: (c) => c.cafeteriaId,
         searchFields: (c) => [c.name, c.phone],
         searchPlaceholder: "Search by name or phone",
         empty: {
@@ -105,6 +105,7 @@ export function CafeteriaPage() {
         <ResourceDetailsDialog<CafeteriaDetail>
           title="Cafeteria"
           record={focused}
+          recordId={(c) => c.cafeteriaId}
           onRetry={focused.reload}
           onClose={view.close}
           items={(c) => [
@@ -135,7 +136,7 @@ export function CafeteriaPage() {
               {c.employees.length === 0 ? (
                 <EmptyState title="No employees assigned" />
               ) : (
-                <DataTable rows={c.employees} columns={staffColumns} rowKey={(e) => e.id} />
+                <DataTable rows={c.employees} columns={staffColumns} rowId={(e) => e.id} />
               )}
             </section>
           )}
