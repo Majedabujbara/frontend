@@ -7,39 +7,18 @@ import { adminApi, type Customer } from "@/api/admin";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
 import { ResourceDetailsDialog } from "@/components/layout/ResourceDetailsDialog";
-import { ResourceFormDialog } from "@/components/layout/ResourceFormDialog";
 import { ResourcePage } from "@/components/layout/ResourcePage";
-import { pickFromList, type Column, type FormField } from "@/components/layout/resource";
+import { pickFromList, type Column } from "@/components/layout/resource";
 import { useAsync } from "@/lib/useAsync";
 import { useViewParam } from "@/lib/useViewParam";
 
-type CustomerForm = { fullName: string; email: string; phone: string; password: string };
-
-type DialogState =
-  | { kind: "create" }
-  | { kind: "delete"; customer: Customer };
+type DialogState = { kind: "delete"; customer: Customer };
 
 const columns: Column<Customer>[] = [
   { header: "Name", cell: (c) => c.fullName, className: "font-medium" },
   { header: "Email", cell: (c) => c.email },
   { header: "Phone", cell: (c) => c.phone },
 ];
-
-// CreateCustomerRequest
-const identityFields: FormField<CustomerForm>[] = [
-  { name: "fullName", label: "Full name", required: true, minLength: 5, maxLength: 75, hint: "First and last name, letters only." },
-  { name: "email", label: "Email", type: "email", required: true, maxLength: 150, hint: "Cannot end with @emp.com or @admin.com." },
-  { name: "phone", label: "Phone", type: "tel", required: true, placeholder: "07XXXXXXXX", hint: "10 digits starting with 077, 078 or 079." },
-];
-const passwordField: FormField<CustomerForm> = {
-  name: "password",
-  label: "Password",
-  type: "password",
-  autoComplete: "new-password",
-  required: true,
-  minLength: 8,
-  hint: "At least 8 characters with an uppercase letter, a digit and a special character.",
-};
 
 export function CustomerPage() {
   const toast = useToast();
@@ -59,8 +38,7 @@ export function CustomerPage() {
   return (
     <ResourcePage
       title="Customers"
-      description="Customer accounts, whether self-registered or created by an administrator."
-      primaryAction={{ label: "New customer", onClick: () => setDialog({ kind: "create" }) }}
+      description="Customer accounts."
       list={customers}
       onRetry={customers.reload}
       table={{
@@ -68,7 +46,7 @@ export function CustomerPage() {
         rowId: (c) => c.personId,
         searchFields: (c) => [c.fullName, c.email, c.phone],
         searchPlaceholder: "Search name, email or phone",
-        empty: { title: "No customers yet", hint: "Customers appear here once they register or you create one." },
+        empty: { title: "No customers yet", hint: "Customers appear here once they register." },
         rowActions: [
           { label: "View", onClick: (c) => view.open(c.personId) },
           { label: "Delete", onClick: remove, tone: "danger" },
@@ -89,18 +67,6 @@ export function CustomerPage() {
           actions={(c) => [
             { label: "Delete", onClick: () => remove(c), tone: "danger" },
           ]}
-        />
-      )}
-
-      {dialog?.kind === "create" && (
-        <ResourceFormDialog
-          title="New customer"
-          submitLabel="Create customer"
-          fields={[...identityFields, passwordField]}
-          initialValues={{ fullName: "", email: "", phone: "", password: "" }}
-          onSubmit={(values) => adminApi.customers.create(values)}
-          onSaved={(c) => done(`Created ${c.fullName}.`)}
-          onClose={() => setDialog(null)}
         />
       )}
 

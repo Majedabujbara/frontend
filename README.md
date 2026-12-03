@@ -67,7 +67,7 @@ filters the list, and the create form preselects that cafeteria.
 | --- | --- | --- | --- |
 | Cafeterias | list, view, create, edit, delete | own cafeteria only (backend-enforced) | list, view |
 | Employees | full management | — | — |
-| Customers | full management | — | — |
+| Customers | list, view, delete | — | — |
 | Items | list, view, create, edit, delete | — | — |
 | Profile | edit name/phone, change password | same | same |
 
