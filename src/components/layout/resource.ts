@@ -38,12 +38,16 @@ export interface FilterConfig<T> {
 export interface FormField<V> {
   name: keyof V & string;
   label: string;
-  type?: "text" | "email" | "tel" | "password" | "select";
+  type?: "text" | "email" | "tel" | "password" | "number" | "select";
   /** For type "select". */
   options?: readonly { value: string; label: string }[];
   required?: boolean;
   minLength?: number;
   maxLength?: number;
+  /** For type "number". */
+  min?: number;
+  max?: number;
+  step?: number;
   placeholder?: string;
   hint?: string;
   autoComplete?: string;

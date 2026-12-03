@@ -20,12 +20,10 @@ export function navigationFor(user: CurrentUser): NavItem[] {
     case "EMPLOYEE":
       return [
         { label: "My cafeteria", to: homePathFor(user) },
-        { label: "Menu", to: paths.items },
       ];
     case "CUSTOMER":
       return [
         { label: "Cafeterias", to: paths.cafeterias },
-        { label: "Menu", to: paths.items },
       ];
   }
 }

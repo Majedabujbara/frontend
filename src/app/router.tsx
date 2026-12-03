@@ -6,9 +6,9 @@ import { AdminOverviewPage } from "@/pages/admin/AdminOverviewPage";
 import { CafeteriaPage } from "@/pages/admin/Cafeteria";
 import { CustomerPage } from "@/pages/admin/Customer";
 import { EmployeePage } from "@/pages/admin/Employee";
+import { ItemPage } from "@/pages/admin/Item";
 import { LoginPage } from "@/pages/auth/LoginPage";
 import { RegisterPage } from "@/pages/auth/RegisterPage";
-import { ItemsPage } from "@/pages/ItemsPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 import { ProfilePage } from "@/pages/ProfilePage";
 import { paths } from "./paths";
@@ -35,7 +35,6 @@ export const router = createBrowserRouter([
         children: [
           // Every signed-in role
           { path: paths.profile, element: <ProfilePage /> },
-          { path: paths.items, element: <ItemsPage /> },
           // Read-only for non-admins; management actions are gated inside the page.
           { path: paths.cafeterias, element: <CafeteriaPage /> },
           // ADMIN only
@@ -45,6 +44,7 @@ export const router = createBrowserRouter([
               { path: paths.overview, element: <AdminOverviewPage /> },
               { path: paths.employees, element: <EmployeePage /> },
               { path: paths.customers, element: <CustomerPage /> },
+              { path: paths.items, element: <ItemPage /> },
             ],
           },
         ],

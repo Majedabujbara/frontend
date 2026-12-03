@@ -43,7 +43,8 @@ src/
     admin/Cafeteria.tsx  Cafeteria config + state (all roles; management for admins)
     admin/Employee.tsx   Employee config + state (admin)
     admin/Customer.tsx   Customer config + state (admin)
-    admin/AdminOverviewPage.tsx, auth/, ItemsPage, ProfilePage, NotFoundPage
+    admin/Item.tsx       Item config + state (admin)
+    admin/AdminOverviewPage.tsx, auth/, ProfilePage, NotFoundPage
 ```
 
 ### Resource pages
@@ -67,7 +68,7 @@ filters the list, and the create form preselects that cafeteria.
 | Cafeterias | list, view, create, edit, delete | own cafeteria only (backend-enforced) | list, view |
 | Employees | full management | — | — |
 | Customers | full management | — | — |
-| Menu (items) | view | view | view |
+| Items | list, view, create, edit, delete | — | — |
 | Profile | edit name/phone, change password | same | same |
 
 Rules live in `auth/permissions.ts`, each citing the backend restriction it mirrors.
@@ -96,8 +97,9 @@ Rules live in `auth/permissions.ts`, each citing the backend restriction it mirr
 
 ## Backend notes that affect the UI
 
-- **Items:** there is no `POST /api/items`, so items can't be created. Update and delete exist but aren't
-  role-restricted on the backend; the UI shows the menu read-only for now.
+- **Items:** every item endpoint is ADMIN only (`/api/admin/items`); `/api/employees/items` and
+  `/api/customers/items` are also restricted to ADMIN, so other roles have no menu. Only active items are
+  returned, and deleting is a soft delete: the item leaves the list and its name can be reused.
 - **Cascading deletes:** deleting a cafeteria soft-deletes every employee assigned to it and ends their sessions.
   The delete dialog loads the cafeteria first and states how many accounts are affected.
 - **Employees** must be created inside a cafeteria. An admin can't change an employee's password; only the
