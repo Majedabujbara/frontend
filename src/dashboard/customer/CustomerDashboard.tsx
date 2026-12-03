@@ -114,6 +114,7 @@ export default function CustomerDashboard() {
                             <div>
                                 <span className="dashboard-eyebrow">CAFETERIA DETAILS</span>
                                 <h3>{selectedCafeteria.name}</h3>
+                                <p>ID: #{selectedCafeteria.id}</p>
                                 <p>Phone: {selectedCafeteria.phone || "—"}</p>
                                 {selectedCafeteria.createdAt && (
                                     <p>
@@ -142,9 +143,7 @@ export default function CustomerDashboard() {
                         {filteredCafeterias.map((caf) => (
                             <article key={String(caf.id)} className="dashboard-item-card">
                                 <h3>{caf.name}</h3>
-                                <p>Phone: {caf.phone || "—"}</p>
                                 <div className="dashboard-actions-row">
-                                    <span className="dashboard-badge">ID #{caf.id}</span>
                                     <button
                                         type="button"
                                         className="dashboard-secondary"

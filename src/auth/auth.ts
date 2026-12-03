@@ -10,6 +10,7 @@ export interface AuthSession {
     name?: string;
     fullName?: string;
     email?: string;
+    phone?: string;
     role?: UserRole | string | null;
     cafeteriaId?: number | string | null;
     token?: string;
@@ -22,13 +23,21 @@ interface TokenPayload {
     exp?: number;
     sub?: string;
     userId?: number | string;
+    personId?: number | string;
     cafeteriaId?: number | string | null;
+    assignedCafeteriaId?: number | string | null;
     role?: unknown;
     roleName?: unknown;
     roles?: unknown;
     authorities?: unknown;
     scope?: unknown;
     [key: string]: unknown;
+}
+
+interface CafeteriaObj {
+    id?: number | string;
+    cafeteriaId?: number | string;
+    name?: string;
 }
 
 interface AuthResponseData {
@@ -41,17 +50,26 @@ interface AuthResponseData {
     fullName?: string;
     name?: string;
     email?: string;
+    phone?: string;
     role?: unknown;
     roleName?: unknown;
     userRole?: unknown;
     roles?: unknown;
     authorities?: unknown;
     cafeteriaId?: number | string | null;
+    assignedCafeteriaId?: number | string | null;
+    cafeteria?: CafeteriaObj | null;
+    assignedCafeteria?: CafeteriaObj | null;
     message?: string;
     user?: {
         fullName?: string;
         name?: string;
         email?: string;
+        phone?: string;
+        cafeteriaId?: number | string | null;
+        assignedCafeteriaId?: number | string | null;
+        cafeteria?: CafeteriaObj | null;
+        assignedCafeteria?: CafeteriaObj | null;
         role?: unknown;
         roleName?: unknown;
         roles?: unknown;
@@ -60,8 +78,14 @@ interface AuthResponseData {
         accessToken?: string;
         token?: string;
         role?: unknown;
+        cafeteriaId?: number | string | null;
+        assignedCafeteriaId?: number | string | null;
+        cafeteria?: CafeteriaObj | null;
         user?: {
             role?: unknown;
+            cafeteriaId?: number | string | null;
+            assignedCafeteriaId?: number | string | null;
+            cafeteria?: CafeteriaObj | null;
         };
     };
     [key: string]: unknown;
@@ -135,6 +159,61 @@ export function extractRoleFromAuthData(
     );
 }
 
+function isValidCafId(val: unknown): val is number | string {
+    if (val === null || val === undefined || val === "") return false;
+    const num = Number(val);
+    return !Number.isNaN(num) && num > 0;
+}
+
+function extractCafeteriaId(
+    me: AuthResponseData | null,
+    data: AuthResponseData | null,
+    payload: TokenPayload | null
+): number | string | null {
+    const candidates: unknown[] = [
+        me?.cafeteriaId,
+        me?.assignedCafeteriaId,
+        me?.cafeteria?.cafeteriaId,
+        me?.cafeteria?.id,
+        me?.assignedCafeteria?.cafeteriaId,
+        me?.assignedCafeteria?.id,
+        me?.user?.cafeteriaId,
+        me?.user?.assignedCafeteriaId,
+        me?.user?.cafeteria?.cafeteriaId,
+        me?.user?.cafeteria?.id,
+        me?.user?.assignedCafeteria?.cafeteriaId,
+        me?.user?.assignedCafeteria?.id,
+        data?.cafeteriaId,
+        data?.assignedCafeteriaId,
+        data?.cafeteria?.cafeteriaId,
+        data?.cafeteria?.id,
+        data?.assignedCafeteria?.cafeteriaId,
+        data?.assignedCafeteria?.id,
+        data?.user?.cafeteriaId,
+        data?.user?.assignedCafeteriaId,
+        data?.user?.cafeteria?.cafeteriaId,
+        data?.user?.cafeteria?.id,
+        data?.data?.cafeteriaId,
+        data?.data?.assignedCafeteriaId,
+        data?.data?.cafeteria?.cafeteriaId,
+        data?.data?.cafeteria?.id,
+        data?.data?.user?.cafeteriaId,
+        data?.data?.user?.assignedCafeteriaId,
+        data?.data?.user?.cafeteria?.cafeteriaId,
+        data?.data?.user?.cafeteria?.id,
+        payload?.cafeteriaId,
+        payload?.assignedCafeteriaId,
+    ];
+
+    for (const candidate of candidates) {
+        if (isValidCafId(candidate)) {
+            return candidate as number | string;
+        }
+    }
+
+    return null;
+}
+
 export function getDashboardPathByRole(role: unknown): string {
     switch (normalizeRole(role)) {
         case "ADMIN":
@@ -152,7 +231,7 @@ async function fetchCurrentUserProfile(
     token: string
 ): Promise<AuthResponseData | null> {
     try {
-        const res = await fetch(`${API_URL}/api/auth/me`, {
+        const res = await fetch(`${API_URL}/api/users/me`, {
             method: "GET",
             headers: {
                 Authorization: `Bearer ${token}`,
@@ -229,16 +308,28 @@ export async function login(
 
     const id =
         me?.userId ??
+        me?.personId ??
+        me?.id ??
         data?.personId ??
+        data?.userId ??
         data?.id ??
         payload?.userId ??
+        payload?.personId ??
         null;
 
     const name =
+        me?.fullName ??
+        me?.name ??
         data?.fullName ??
         data?.name ??
         data?.user?.fullName ??
         data?.user?.name ??
+        "";
+
+    const phone =
+        me?.phone ??
+        data?.phone ??
+        data?.user?.phone ??
         "";
 
     const resolvedEmail =
@@ -250,10 +341,7 @@ export async function login(
 
     const cafeteriaId =
         role === "EMPLOYEE"
-            ? (me?.cafeteriaId ??
-                data?.cafeteriaId ??
-                payload?.cafeteriaId ??
-                null)
+            ? extractCafeteriaId(me, data, payload)
             : null;
 
     if (role === "EMPLOYEE" && cafeteriaId == null) {
@@ -269,6 +357,7 @@ export async function login(
         name,
         fullName: name,
         email: resolvedEmail,
+        phone,
         role,
         cafeteriaId,
         token,
@@ -335,6 +424,7 @@ export function saveSession(data: AuthSession, remember = true): void {
         normalizeRole(data?.role) ?? extractRoleFromAuthData(data, token);
     const id = data?.id ?? data?.userId ?? data?.personId ?? null;
     const name = data?.name ?? data?.fullName ?? "";
+    const phone = data?.phone ?? "";
     const cafeteriaId =
         role === "EMPLOYEE" ? (data?.cafeteriaId ?? null) : null;
 
@@ -345,6 +435,7 @@ export function saveSession(data: AuthSession, remember = true): void {
         personId: id,
         name,
         fullName: name,
+        phone,
         role,
         cafeteriaId,
         token,
