@@ -77,17 +77,7 @@ export function CafeteriaPage() {
   }
 
   const staffColumns: Column<CafeteriaEmployee>[] = [
-    {
-      header: "Name",
-      cell: (e) =>
-        canManageEmployees ? (
-          <Link to={paths.employee(e.id)} className="font-medium text-brand-dark hover:underline">
-            {e.fullName}
-          </Link>
-        ) : (
-          <span className="font-medium">{e.fullName}</span>
-        ),
-    },
+    { header: "Name", cell: (e) => e.fullName, className: "font-medium" },
     { header: "Email", cell: (e) => e.email },
     { header: "Phone", cell: (e) => e.phone },
   ];

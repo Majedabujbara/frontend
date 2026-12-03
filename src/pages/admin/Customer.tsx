@@ -17,7 +17,6 @@ type CustomerForm = { fullName: string; email: string; phone: string; password: 
 
 type DialogState =
   | { kind: "create" }
-  | { kind: "edit"; customer: Customer }
   | { kind: "delete"; customer: Customer };
 
 const columns: Column<Customer>[] = [
@@ -26,7 +25,7 @@ const columns: Column<Customer>[] = [
   { header: "Phone", cell: (c) => c.phone },
 ];
 
-// CreateCustomerRequest / UpdateCustomerRequest
+// CreateCustomerRequest
 const identityFields: FormField<CustomerForm>[] = [
   { name: "fullName", label: "Full name", required: true, minLength: 5, maxLength: 75, hint: "First and last name, letters only." },
   { name: "email", label: "Email", type: "email", required: true, maxLength: 150, hint: "Cannot end with @emp.com or @admin.com." },
@@ -55,7 +54,6 @@ export function CustomerPage() {
     customers.reload();
   }
 
-  const edit = (customer: Customer) => setDialog({ kind: "edit", customer });
   const remove = (customer: Customer) => setDialog({ kind: "delete", customer });
 
   return (
@@ -73,7 +71,6 @@ export function CustomerPage() {
         empty: { title: "No customers yet", hint: "Customers appear here once they register or you create one." },
         rowActions: [
           { label: "View", onClick: (c) => view.open(c.personId) },
-          { label: "Edit", onClick: edit },
           { label: "Delete", onClick: remove, tone: "danger" },
         ],
       }}
@@ -90,7 +87,6 @@ export function CustomerPage() {
             { label: "Customer ID", value: c.personId },
           ]}
           actions={(c) => [
-            { label: "Edit", onClick: () => edit(c) },
             { label: "Delete", onClick: () => remove(c), tone: "danger" },
           ]}
         />
@@ -104,18 +100,6 @@ export function CustomerPage() {
           initialValues={{ fullName: "", email: "", phone: "", password: "" }}
           onSubmit={(values) => adminApi.customers.create(values)}
           onSaved={(c) => done(`Created ${c.fullName}.`)}
-          onClose={() => setDialog(null)}
-        />
-      )}
-
-      {dialog?.kind === "edit" && (
-        <ResourceFormDialog
-          title="Edit customer"
-          submitLabel="Save changes"
-          fields={identityFields}
-          initialValues={{ fullName: dialog.customer.fullName, email: dialog.customer.email, phone: dialog.customer.phone, password: "" }}
-          onSubmit={({ fullName, email, phone }) => adminApi.customers.update(dialog.customer.personId, { fullName, email, phone })}
-          onSaved={(c) => done(`Saved ${c.fullName}.`)}
           onClose={() => setDialog(null)}
         />
       )}

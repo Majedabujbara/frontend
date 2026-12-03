@@ -15,12 +15,10 @@ import { paths } from "@/app/paths";
 import { Alert } from "@/components/ui/Alert";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
-import { ResourceDetailsDialog } from "@/components/layout/ResourceDetailsDialog";
 import { ResourceFormDialog } from "@/components/layout/ResourceFormDialog";
 import { ResourcePage } from "@/components/layout/ResourcePage";
-import { pickFromList, type Column, type FilterConfig, type FormField } from "@/components/layout/resource";
+import type { Column, FilterConfig, FormField } from "@/components/layout/resource";
 import { mapAsync, useAsync } from "@/lib/useAsync";
-import { useViewParam } from "@/lib/useViewParam";
 
 type EmployeeForm = { fullName: string; email: string; phone: string; password: string; cafeteriaId: string };
 
@@ -77,7 +75,6 @@ const formValues = (e: Employee | null, cafeteriaId = ""): EmployeeForm => ({
 
 export function EmployeePage() {
   const toast = useToast();
-  const view = useViewParam();
   const [searchParams] = useSearchParams();
   const [dialog, setDialog] = useState<DialogState | null>(null);
 
@@ -88,7 +85,6 @@ export function EmployeePage() {
   }, []);
   const employees = mapAsync(data, (d) => d.employees);
   const cafeterias = data.status === "success" ? data.data.cafeterias : [];
-  const viewed = view.viewId ? pickFromList(employees, (e) => String(e.id) === view.viewId) : null;
 
   const filters: FilterConfig<Employee>[] = [
     {
@@ -136,32 +132,12 @@ export function EmployeePage() {
         filters,
         empty: { title: "No employees yet", hint: "Create an employee and assign them to a cafeteria." },
         rowActions: [
-          { label: "View", onClick: (e) => view.open(e.id) },
           { label: "Edit", onClick: edit },
           { label: "Move", onClick: assign },
           { label: "Delete", onClick: remove, tone: "danger" },
         ],
       }}
     >
-      {viewed && (
-        <ResourceDetailsDialog
-          title="Employee"
-          record={viewed}
-          onClose={view.close}
-          items={(e) => [
-            { label: "Name", value: e.fullName },
-            { label: "Email", value: e.email },
-            { label: "Phone", value: e.phone },
-            { label: "Cafeteria", value: <CafeteriaName employee={e} /> },
-          ]}
-          actions={(e) => [
-            { label: "Edit", onClick: () => edit(e) },
-            { label: "Change cafeteria", onClick: () => assign(e) },
-            { label: "Delete", onClick: () => remove(e), tone: "danger" },
-          ]}
-        />
-      )}
-
       {dialog?.kind === "create" && (
         <ResourceFormDialog
           title="New employee"
@@ -222,7 +198,6 @@ export function EmployeePage() {
           onClose={() => setDialog(null)}
           onConfirm={async () => {
             await adminApi.employees.remove(dialog.employee.id);
-            view.close();
             done(`Deleted ${dialog.employee.fullName}.`);
           }}
         >

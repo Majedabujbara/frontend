@@ -13,7 +13,6 @@ export const paths = {
   customers: "/customers",
   /** A record's details open as a dialog on its list page (?view=<id>). */
   cafeteria: (id: number) => `/cafeterias?view=${id}`,
-  employee: (id: number) => `/employees?view=${id}`,
   customer: (id: number) => `/customers?view=${id}`,
   /** Employees list filtered to one cafeteria; "New employee" preselects it. */
   employeesOf: (cafeteriaId: number) => `/employees?cafeteria=${cafeteriaId}`,
