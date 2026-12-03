@@ -4,7 +4,6 @@ import {
     deleteEmployee,
     getAllCafeterias,
     getEmployees,
-    updateEmployee,
     type Cafeteria,
     type EmployeeUser,
 } from "../../api/cafeteriaService.ts";
@@ -67,7 +66,6 @@ export default function EmployeeAssignments() {
     const [success, setSuccess] = useState<string>("");
 
     const [showCreateForm, setShowCreateForm] = useState<boolean>(false);
-    const [editingEmp, setEditingEmp] = useState<EmployeeUser | null>(null);
     const [selectedEmp, setSelectedEmp] = useState<EmployeeUser | null>(null);
     const [confirmDeleteEmp, setConfirmDeleteEmp] =
         useState<EmployeeUser | null>(null);
@@ -118,30 +116,16 @@ export default function EmployeeAssignments() {
 
     function resetForm(): void {
         setShowCreateForm(false);
-        setEditingEmp(null);
         clearFormFields();
     }
 
     function openCreate(): void {
-        setEditingEmp(null);
         setFullName("");
         setEmail("");
         setPhone("");
         setPassword("");
         setCafeteriaId(cafeterias.length > 0 ? String(cafeterias[0].id) : "");
         setShowCreateForm(true);
-        setError("");
-        setSuccess("");
-    }
-
-    function openEdit(emp: EmployeeUser): void {
-        setShowCreateForm(false);
-        setEditingEmp(emp);
-        setFullName(emp.fullName || emp.name || "");
-        setEmail(emp.email || "");
-        setPhone(emp.phone || "");
-        setPassword("");
-        setCafeteriaId(emp.cafeteriaId != null ? String(emp.cafeteriaId) : "");
         setError("");
         setSuccess("");
     }
@@ -217,98 +201,11 @@ export default function EmployeeAssignments() {
             }
 
             setShowCreateForm(false);
-            setEditingEmp(null);
             clearFormFields();
             setSuccess("Employee created and assigned successfully.");
             await loadData();
         } catch (err) {
             setError(extractDetailedError(err, "Failed to create employee."));
-        } finally {
-            setSubmitting(false);
-        }
-    }
-
-    async function handleUpdateSubmit(
-        event: SyntheticEvent<HTMLFormElement>
-    ): Promise<void> {
-        event.preventDefault();
-        if (!editingEmp) return;
-
-        const trimmedName = fullName.trim().replace(/\s+/g, " ");
-        const trimmedEmail = email.trim().toLowerCase();
-        const trimmedPhone = phone.trim();
-
-        if (!trimmedName || !trimmedEmail) {
-            setError("Full name and email are required.");
-            return;
-        }
-        if (!FULL_NAME_REGEX.test(trimmedName)) {
-            setError(
-                "Full name must be between 3 and 75 characters using letters and spaces only."
-            );
-            return;
-        }
-        if (!EMP_EMAIL_REGEX.test(trimmedEmail)) {
-            setError("Employee email must end with @emp.com.");
-            return;
-        }
-        if (trimmedPhone && !PHONE_REGEX.test(trimmedPhone)) {
-            setError(
-                "Phone number must be a valid 10-digit Jordanian number starting with 077, 078, or 079."
-            );
-            return;
-        }
-
-        setSubmitting(true);
-        setError("");
-        setSuccess("");
-
-        try {
-            const oldCafName = getCafeteriaName(editingEmp);
-            const newCafId = cafeteriaId ? Number(cafeteriaId) : null;
-            const newCaf = cafeterias.find((c) => Number(c.id) === newCafId);
-            const newCafName = newCaf ? newCaf.name : "Unassigned";
-
-            await updateEmployee(editingEmp.id, {
-                name: trimmedName,
-                email: trimmedEmail,
-                phone: trimmedPhone || undefined,
-                cafeteriaId: newCafId,
-            });
-
-            if (oldCafName !== newCafName && newCaf) {
-                logAdminAction({
-                    category: "EMPLOYEE_TRANSFER",
-                    action: "Transfer Employee",
-                    targetName: trimmedName,
-                    details: `Transferred from ${oldCafName} to ${newCafName}`,
-                    performedBy: adminName,
-                });
-
-                logEmployeeTransfer({
-                    employeeId: editingEmp.id,
-                    employeeEmail: trimmedEmail,
-                    employeeName: trimmedName,
-                    fromCafeteria: oldCafName,
-                    toCafeteria: newCafName,
-                });
-            } else {
-                logAdminAction({
-                    category: "EMPLOYEE_MANAGE",
-                    action: "Edit Employee",
-                    targetName: trimmedName,
-                    details: `Updated employee details (${trimmedEmail})`,
-                    performedBy: adminName,
-                });
-            }
-
-            setShowCreateForm(false);
-            setEditingEmp(null);
-            clearFormFields();
-            setSuccess("Employee updated successfully.");
-            await loadData();
-        } catch (err) {
-            setError(extractDetailedError(err, "Failed to update employee."));
         } finally {
             setSubmitting(false);
         }
@@ -333,7 +230,6 @@ export default function EmployeeAssignments() {
                 performedBy: adminName,
             });
 
-            if (editingEmp?.id === targetId) resetForm();
             if (selectedEmp?.id === targetId) setSelectedEmp(null);
             setConfirmDeleteEmp(null);
             setSuccess("Employee deleted successfully.");
@@ -352,7 +248,7 @@ export default function EmployeeAssignments() {
                         <span className="dashboard-eyebrow">STAFF & ASSIGNMENTS</span>
                         <h2 className="dashboard-title">Employee Management</h2>
                         <p className="dashboard-subtitle">
-                            Create employees, view details, edit info, transfer between cafeterias, or delete accounts.
+                            Create employees, view details, assign them to cafeterias, or delete accounts.
                         </p>
                     </div>
 
@@ -419,13 +315,9 @@ export default function EmployeeAssignments() {
                     </div>
                 )}
 
-                {(showCreateForm || editingEmp) && (
+                {showCreateForm && (
                     <form
-                        onSubmit={
-                            showCreateForm
-                                ? handleCreateSubmit
-                                : handleUpdateSubmit
-                        }
+                        onSubmit={handleCreateSubmit}
                         className="dashboard-form-grid"
                     >
                         <div className="dashboard-field">
@@ -466,32 +358,26 @@ export default function EmployeeAssignments() {
                             />
                         </div>
 
-                        {showCreateForm && (
-                            <div className="dashboard-field">
-                                <label htmlFor="emp-form-pass">Password</label>
-                                <input
-                                    id="emp-form-pass"
-                                    type="password"
-                                    value={password}
-                                    onChange={(e) => setPassword(e.target.value)}
-                                    placeholder="Enter password"
-                                    minLength={8}
-                                    required
-                                />
-                            </div>
-                        )}
+                        <div className="dashboard-field">
+                            <label htmlFor="emp-form-pass">Password</label>
+                            <input
+                                id="emp-form-pass"
+                                type="password"
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                placeholder="Enter password"
+                                minLength={8}
+                                required
+                            />
+                        </div>
 
                         <div className="dashboard-field">
-                            <label htmlFor="emp-form-caf">
-                                {showCreateForm
-                                    ? "Assign Cafeteria"
-                                    : "Assigned Cafeteria (Transfer)"}
-                            </label>
+                            <label htmlFor="emp-form-caf">Assign Cafeteria</label>
                             <select
                                 id="emp-form-caf"
                                 value={cafeteriaId}
                                 onChange={(e) => setCafeteriaId(e.target.value)}
-                                required={showCreateForm}
+                                required
                             >
                                 <option value="">-- Select Cafeteria --</option>
                                 {cafeterias.map((caf) => (
@@ -508,11 +394,7 @@ export default function EmployeeAssignments() {
                                 disabled={submitting}
                                 className="dashboard-primary"
                             >
-                                {submitting
-                                    ? "Saving..."
-                                    : showCreateForm
-                                        ? "Create Employee"
-                                        : "Update / Transfer"}
+                                {submitting ? "Saving..." : "Create Employee"}
                             </button>
                             <button
                                 type="button"
@@ -561,13 +443,6 @@ export default function EmployeeAssignments() {
                                             onClick={() => setSelectedEmp(emp)}
                                         >
                                             Show
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className="dashboard-secondary"
-                                            onClick={() => openEdit(emp)}
-                                        >
-                                            Edit
                                         </button>
                                         <button
                                             type="button"
