@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { historyStore } from "@/app/history";
 import { itemsApi, type Item } from "@/api/items";
+import { useCurrentUser } from "@/auth/AuthContext";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
 import { ResourceDetailsDialog } from "@/components/layout/ResourceDetailsDialog";
@@ -36,6 +38,7 @@ const fields: FormField<ItemFormValues>[] = [
 ];
 
 export function ItemPage() {
+    const user = useCurrentUser();
     const toast = useToast();
     const view = useViewParam();
     const [dialog, setDialog] = useState<DialogState | null>(null);
@@ -55,6 +58,9 @@ export function ItemPage() {
         toast.success(message);
         setDialog(null);
         list.reload();
+        if (view.viewId) {
+            focused.reload();
+        }
     }
 
     const columns: Column<Item>[] = [
@@ -120,9 +126,22 @@ export function ItemPage() {
                     submitLabel="Create item"
                     fields={fields}
                     initialValues={{ name: "", price: "" }}
-                    onSubmit={async (values: ItemFormValues) =>
-                        itemsApi.create({ name: values.name, price: Number(values.price) })
-                    }
+                    onSubmit={async (values: ItemFormValues) => {
+                        const numericPrice = Number(values.price);
+                        const created = await itemsApi.create({ name: values.name.trim(), price: numericPrice });
+                        if (user.role === "ADMIN") {
+                            historyStore.recordAdminAction({
+                                actorName: user.fullName,
+                                actorEmail: user.email,
+                                action: "CREATE",
+                                entity: "ITEM",
+                                targetLabel: created.name,
+                                status: "AVAILABLE",
+                                details: `Created item "${created.name}" (${formatPrice(created.price)}).`,
+                            });
+                        }
+                        return created;
+                    }}
                     onSaved={(i: Item) => done(`Created ${i.name}.`)}
                     onClose={() => setDialog(null)}
                 />
@@ -134,9 +153,25 @@ export function ItemPage() {
                     submitLabel="Save changes"
                     fields={fields}
                     initialValues={{ name: dialog.item.name, price: String(dialog.item.price) }}
-                    onSubmit={async (values: ItemFormValues) =>
-                        itemsApi.update(dialog.item.itemId, { name: values.name, price: Number(values.price) })
-                    }
+                    onSubmit={async (values: ItemFormValues) => {
+                        const numericPrice = Number(values.price);
+                        const updated = await itemsApi.update(dialog.item.itemId, {
+                            name: values.name.trim(),
+                            price: numericPrice,
+                        });
+                        if (user.role === "ADMIN") {
+                            historyStore.recordAdminAction({
+                                actorName: user.fullName,
+                                actorEmail: user.email,
+                                action: "UPDATE",
+                                entity: "ITEM",
+                                targetLabel: updated.name,
+                                status: "AVAILABLE",
+                                details: `Updated item "${updated.name}" (${formatPrice(updated.price)}).`,
+                            });
+                        }
+                        return updated;
+                    }}
                     onSaved={(i: Item) => done(`Saved ${i.name}.`)}
                     onClose={() => setDialog(null)}
                 />
@@ -149,6 +184,18 @@ export function ItemPage() {
                     onClose={() => setDialog(null)}
                     onConfirm={async () => {
                         await itemsApi.remove(dialog.item.itemId);
+                        if (user.role === "ADMIN") {
+                            historyStore.markAdminTargetUnavailable(dialog.item.name, "ITEM");
+                            historyStore.recordAdminAction({
+                                actorName: user.fullName,
+                                actorEmail: user.email,
+                                action: "DELETE",
+                                entity: "ITEM",
+                                targetLabel: dialog.item.name,
+                                status: "NOT_AVAILABLE",
+                                details: `Deleted item "${dialog.item.name}" (#${dialog.item.itemId}).`,
+                            });
+                        }
                         done(`Deleted ${dialog.item.name}.`);
                     }}
                 >

@@ -1,6 +1,7 @@
 import { useNavigate, useParams } from "react-router-dom";
 import { paths } from "@/app/paths";
 import { cafeteriasApi, type CafeteriaDetail } from "@/api/cafeterias";
+import { useCurrentUser } from "@/auth/AuthContext";
 import { AsyncView } from "@/components/ui/AsyncView";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -18,11 +19,6 @@ interface MenuItemRecord {
     isAvailable?: boolean;
 }
 
-function getCafeteriasIndexPath(): string {
-    const candidate = paths as Record<string, unknown>;
-    return typeof candidate.cafeterias === "string" ? candidate.cafeterias : "/cafeterias";
-}
-
 function extractMenuItems(detail: CafeteriaDetail): MenuItemRecord[] {
     const raw = detail as unknown as Record<string, unknown>;
     const list = raw.menuItems ?? raw.items;
@@ -30,6 +26,8 @@ function extractMenuItems(detail: CafeteriaDetail): MenuItemRecord[] {
 }
 
 export function CafeteriaMenuPage() {
+    const user = useCurrentUser();
+    const isEmployee = user.role === "EMPLOYEE";
     const navigate = useNavigate();
     const { id, cafeteriaId } = useParams<{ id?: string; cafeteriaId?: string }>();
     const rawId = id ?? cafeteriaId;
@@ -42,8 +40,6 @@ export function CafeteriaMenuPage() {
         [rawId],
     );
 
-    const backPath = getCafeteriasIndexPath();
-
     return (
         <>
             <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
@@ -52,13 +48,15 @@ export function CafeteriaMenuPage() {
                     description="Cafeteria information and available menu items."
                 />
 
-                <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => navigate(backPath)}
-                >
-                    Rollback
-                </Button>
+                {!isEmployee && (
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => navigate(paths.cafeterias)}
+                    >
+                        Rollback
+                    </Button>
+                )}
             </div>
 
             <AsyncView state={detailState} onRetry={detailState.reload}>

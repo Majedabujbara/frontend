@@ -4,7 +4,7 @@
  * Error contract (backend GlobalExceptionHandler.ApiErrorResponse):
  *   { message: string, errors?: Record<field, message> }
  * The security entry point returns { status, error, message } for 401,
- * and LogoutController returns { error } on failure; all are normalised into ApiError.
+ * and LogoutController returns { error } on failure; all are normalized into ApiError.
  */
 
 const BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? "";
@@ -94,9 +94,9 @@ async function parse<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const body = (payload ?? {}) as { message?: string; error?: string; errors?: Record<string, string> };
     throw new ApiError(
-      response.status,
-      body.message ?? body.error ?? `Request failed (${response.status})`,
-      body.errors ?? {},
+        response.status,
+        body.message ?? body.error ?? `Request failed (${response.status})`,
+        body.errors ?? {},
     );
   }
 

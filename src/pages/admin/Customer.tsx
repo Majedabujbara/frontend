@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { historyStore } from "@/app/history";
 import { usersApi, type User } from "@/api/users";
+import { useCurrentUser } from "@/auth/AuthContext";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
 import { ResourceDetailsDialog } from "@/components/layout/ResourceDetailsDialog";
@@ -10,6 +12,7 @@ import { useAsync } from "@/lib/useAsync";
 import { useViewParam } from "@/lib/useViewParam";
 
 export function CustomerPage() {
+    const user = useCurrentUser();
     const toast = useToast();
     const view = useViewParam();
     const [deleting, setDeleting] = useState<User | null>(null);
@@ -92,6 +95,18 @@ export function CustomerPage() {
                     onClose={() => setDeleting(null)}
                     onConfirm={async () => {
                         await usersApi.remove(deleting.personId);
+                        if (user.role === "ADMIN") {
+                            historyStore.markAdminTargetUnavailable(deleting.fullName, "CUSTOMER");
+                            historyStore.recordAdminAction({
+                                actorName: user.fullName,
+                                actorEmail: user.email,
+                                action: "DELETE",
+                                entity: "CUSTOMER",
+                                targetLabel: deleting.fullName,
+                                status: "NOT_AVAILABLE",
+                                details: `Deleted customer "${deleting.fullName}" (#${deleting.personId}).`,
+                            });
+                        }
                         done(`Deleted ${deleting.fullName}.`);
                     }}
                 >

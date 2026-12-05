@@ -29,7 +29,7 @@ export const itemsApi = {
   get: (id: number, signal?: AbortSignal) => request<Item>(`/api/admin/items/${id}`, { signal }),
   create: (body: ItemRequest) => request<Item>("/api/admin/items", { method: "POST", body }),
   update: (id: number, body: ItemRequest) =>
-    request<Item>(`/api/admin/items/${id}`, { method: "PUT", body }),
+      request<Item>(`/api/admin/items/${id}`, { method: "PUT", body }),
   /** Soft delete (sets active = false). */
   remove: (id: number) => request<void>(`/api/admin/items/${id}`, { method: "DELETE" }),
 };

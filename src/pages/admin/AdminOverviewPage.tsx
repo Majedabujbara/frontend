@@ -18,7 +18,6 @@ export function AdminOverviewPage() {
   const user = useCurrentUser();
   const isAdmin = user.role === "ADMIN";
   const recentAdminActions = historyStore.getAdminEntries().slice(0, 5);
-  const historyPath = "history" in paths && typeof paths.history === "string" ? paths.history : "/history";
 
   const summaryState = useAsync<OverviewSummary>(async (signal) => {
     const [cafeterias, items]: [Cafeteria[], Item[]] = await Promise.all([
@@ -83,7 +82,7 @@ export function AdminOverviewPage() {
                     Manage Items
                   </Link>
                   <Link
-                      to={historyPath}
+                      to={paths.adminHistory}
                       className="rounded-xl border border-(--line) bg-field px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:bg-sand/60"
                   >
                     View History
@@ -123,7 +122,7 @@ export function AdminOverviewPage() {
                           <h3 className="text-base font-semibold text-ink">Recent activity</h3>
                           <p className="text-xs text-muted">Latest administrative updates and availability status.</p>
                         </div>
-                        <Link to={historyPath} className="text-xs font-semibold text-brand-dark hover:underline">
+                        <Link to={paths.adminHistory} className="text-xs font-semibold text-brand-dark hover:underline">
                           See all in History →
                         </Link>
                       </div>

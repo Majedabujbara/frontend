@@ -49,10 +49,10 @@ export interface AuthMe {
 
 export const authApi = {
   login: (body: LoginRequest) =>
-    request<LoginResponse>("/api/auth/login", { method: "POST", body, auth: false }),
+      request<LoginResponse>("/api/auth/login", { method: "POST", body, auth: false }),
 
   register: (body: RegisterRequest) =>
-    request<RegisterResponse>("/api/auth/register", { method: "POST", body, auth: false }),
+      request<RegisterResponse>("/api/auth/register", { method: "POST", body, auth: false }),
 
   /** Rotates the refresh cookie; must never run concurrently (see auth/session.ts). */
   refresh: () => request<RefreshResponse>("/api/auth/refresh", { method: "POST", auth: false }),

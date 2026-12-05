@@ -39,7 +39,7 @@ export const router = createBrowserRouter([
           // Every signed-in role
           { path: paths.profile, element: <ProfilePage /> },
           { path: paths.cafeterias, element: <CafeteriaPage /> },
-          { path: "/cafeterias/:cafeteriaId/menu", element: <CafeteriaMenuPage /> },
+          { path: paths.cafeteriaMenu(":cafeteriaId" as unknown as number), element: <CafeteriaMenuPage /> },
 
           // CUSTOMER & EMPLOYEE/ADMIN history routes
           {

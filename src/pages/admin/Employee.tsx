@@ -325,8 +325,7 @@ export function EmployeePage() {
                     const targetCafId = Number(values.cafeteriaId);
                     const cafName = cafeteriaMap.get(targetCafId)?.name ?? `Cafeteria #${targetCafId}`;
                     const currentList = readStoredEmployees();
-                    const nextId =
-                        currentList.reduce((max, item) => Math.max(max, item.id), 100) + 1;
+                    const nextId = currentList.reduce((max, item) => Math.max(max, item.id), 100) + 1;
 
                     const created: EmployeeRecord = {
                       id: nextId,

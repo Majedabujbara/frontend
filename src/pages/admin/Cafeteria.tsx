@@ -167,11 +167,13 @@ export function CafeteriaPage() {
   const [statusMap, setStatusMap] = useState<Record<number, CafeteriaOpenStatus>>(readStatusMap);
   const [customerSearch, setCustomerSearch] = useState("");
 
+  const closeView = view.close;
+
   useEffect(() => {
     if (isEmployee && view.viewId) {
-      view.close();
+      closeView();
     }
-  }, [isEmployee, view.viewId, view]);
+  }, [isEmployee, view.viewId, closeView]);
 
   const activeViewId = isEmployee ? null : view.viewId;
 

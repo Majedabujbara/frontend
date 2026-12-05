@@ -21,10 +21,10 @@ export function setAccessToken(token: string | null): void {
 
 export function refreshAccessToken(): Promise<string | null> {
   inflightRefresh ??= authApi
-    .refresh()
-    .then(({ accessToken: token }) => (accessToken = token))
-    .catch(() => (accessToken = null))
-    .finally(() => (inflightRefresh = null));
+      .refresh()
+      .then(({ accessToken: token }) => (accessToken = token))
+      .catch(() => (accessToken = null))
+      .finally(() => (inflightRefresh = null));
   return inflightRefresh;
 }
 

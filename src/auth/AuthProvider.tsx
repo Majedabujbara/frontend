@@ -26,9 +26,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const token = await refreshAccessToken();
-      const user = token ? await fetchCurrentUser().catch(() => null) : null;
-      if (!cancelled) setState({ status: "ready", user });
+      try {
+        const token = await refreshAccessToken();
+        const user = token ? await fetchCurrentUser().catch(() => null) : null;
+        if (!cancelled) setState({ status: "ready", user });
+      } catch {
+        if (!cancelled) setState({ status: "ready", user: null });
+      }
     })();
     return () => {
       cancelled = true;
@@ -60,13 +64,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AuthContextValue>(
-    () => ({
-      user: state.status === "ready" ? state.user : null,
-      login,
-      logout,
-      reloadUser,
-    }),
-    [state, login, logout, reloadUser],
+      () => ({
+        user: state.status === "ready" ? state.user : null,
+        login,
+        logout,
+        reloadUser,
+      }),
+      [state, login, logout, reloadUser],
   );
 
   if (state.status === "resolving") return <FullPageSpinner />;
