@@ -1,212 +1,488 @@
-/**
- * Cafeteria staff accounts (ADMIN only — /api/admin/employees).
- *
- * Backend rules reflected here:
- * - an employee is created inside a cafeteria (cafeteriaId is required);
- * - the cafeteria is changed through its own endpoint, and moving an employee to
- *   the cafeteria they're already in is rejected (409), so it isn't offered;
- * - an admin can't change an employee's password (only the employee can).
- */
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { adminApi, type Employee } from "@/api/admin";
+import { useSearchParams } from "react-router-dom";
+import { historyStore, type EmployeeCafeteriaHistoryEntry } from "@/app/history";
 import { cafeteriasApi, type Cafeteria } from "@/api/cafeterias";
-import { paths } from "@/app/paths";
-import { Alert } from "@/components/ui/Alert";
+import { useCurrentUser } from "@/auth/AuthContext";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
+import { ResourceDetailsDialog } from "@/components/layout/ResourceDetailsDialog";
 import { ResourceFormDialog } from "@/components/layout/ResourceFormDialog";
 import { ResourcePage } from "@/components/layout/ResourcePage";
-import type { Column, FilterConfig, FormField } from "@/components/layout/resource";
-import { mapAsync, useAsync } from "@/lib/useAsync";
+import type { Column, FormField } from "@/components/layout/resource";
+import { parseRouteId } from "@/lib/parseRouteId";
+import { useAsync } from "@/lib/useAsync";
+import { useViewParam } from "@/lib/useViewParam";
 
-type EmployeeForm = { fullName: string; email: string; phone: string; password: string; cafeteriaId: string };
-
-type DialogState =
-  | { kind: "create" }
-  | { kind: "edit"; employee: Employee }
-  | { kind: "assign"; employee: Employee }
-  | { kind: "delete"; employee: Employee };
-
-const UNASSIGNED = "none";
-
-function CafeteriaName({ employee }: { employee: Employee }) {
-  if (employee.cafeteriaId == null) return <span className="text-muted">Unassigned</span>;
-  return (
-    <Link to={paths.cafeteria(employee.cafeteriaId)} className="text-brand-dark hover:underline">
-      {employee.cafeteriaName}
-    </Link>
-  );
+export interface EmployeeRecord {
+  id: number;
+  fullName: string;
+  email: string;
+  phone: string;
+  cafeteriaId: number;
+  cafeteriaName?: string;
 }
 
-const columns: Column<Employee>[] = [
-  { header: "Name", cell: (e) => e.fullName, className: "font-medium" },
-  { header: "Email", cell: (e) => e.email },
-  { header: "Phone", cell: (e) => e.phone },
-  { header: "Cafeteria", cell: (e) => <CafeteriaName employee={e} /> },
-];
+interface EmployeeCreateForm {
+  fullName: string;
+  email: string;
+  phone: string;
+  password: string;
+  cafeteriaId: string;
+}
 
-// CreateEmployeeRequest / UpdateEmployeeRequest
-const identityFields: FormField<EmployeeForm>[] = [
-  { name: "fullName", label: "Full name", required: true, minLength: 3, maxLength: 75 },
-  { name: "email", label: "Email", type: "email", required: true, hint: "Employee emails must end with @emp.com." },
-  { name: "phone", label: "Phone", type: "tel", required: true, placeholder: "07XXXXXXXX", hint: "10 digits starting with 077, 078 or 079." },
-];
-const passwordField: FormField<EmployeeForm> = {
-  name: "password",
-  label: "Password",
-  type: "password",
-  autoComplete: "new-password",
-  required: true,
-  minLength: 8,
-  hint: "At least 8 characters. Only the employee can change it later.",
-};
+interface EmployeeEditForm {
+  fullName: string;
+  phone: string;
+  cafeteriaId: string;
+}
 
-const toOptions = (cafeterias: readonly Cafeteria[]) =>
-  cafeterias.map((c) => ({ value: String(c.cafeteriaId), label: c.name }));
+type DialogState =
+    | { kind: "create" }
+    | { kind: "edit"; employee: EmployeeRecord }
+    | { kind: "delete"; employee: { id: number; fullName: string; cafeteriaId?: number; cafeteriaName?: string } };
 
-const formValues = (e: Employee | null, cafeteriaId = ""): EmployeeForm => ({
-  fullName: e?.fullName ?? "",
-  email: e?.email ?? "",
-  phone: e?.phone ?? "",
-  password: "",
-  cafeteriaId,
-});
+const EMPLOYEE_STORAGE_KEY = "luqmatna.admin.employees.v1";
+const DELETED_IDS_KEY = "luqmatna.admin.deletedEmployees.v1";
+
+function readStoredEmployees(): EmployeeRecord[] {
+  try {
+    const raw = localStorage.getItem(EMPLOYEE_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as EmployeeRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredEmployees(list: EmployeeRecord[]): void {
+  try {
+    localStorage.setItem(EMPLOYEE_STORAGE_KEY, JSON.stringify(list));
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
+function readDeletedEmployeeIds(): number[] {
+  try {
+    const raw = localStorage.getItem(DELETED_IDS_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed.filter((n) => typeof n === "number") as number[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeDeletedEmployeeIds(ids: number[]): void {
+  try {
+    localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(Array.from(new Set(ids))));
+  } catch {
+    // Ignore storage quota issues
+  }
+}
 
 export function EmployeePage() {
+  const user = useCurrentUser();
+  const isAdmin = user.role === "ADMIN";
   const toast = useToast();
-  const [searchParams] = useSearchParams();
+  const view = useViewParam();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [dialog, setDialog] = useState<DialogState | null>(null);
 
-  // Cafeterias feed the filter, the create form and the reassign form.
-  const data = useAsync(async (signal) => {
-    const [employees, cafeterias] = await Promise.all([adminApi.employees.list(signal), cafeteriasApi.list(signal)]);
-    return { employees, cafeterias };
-  }, []);
-  const employees = mapAsync(data, (d) => d.employees);
-  const cafeterias = data.status === "success" ? data.data.cafeterias : [];
+  const cafeterias = useAsync((signal) => cafeteriasApi.list(signal), []);
+  const employees = useAsync<EmployeeRecord[]>(async (signal) => {
+    const stored = readStoredEmployees();
+    const deletedIds = new Set<number>(readDeletedEmployeeIds());
+    const merged = new Map<number, EmployeeRecord>();
 
-  const filters: FilterConfig<Employee>[] = [
-    {
-      name: "cafeteria",
-      label: "Filter by cafeteria",
-      allLabel: "All cafeterias",
-      options: [
-        ...toOptions(cafeterias),
-        ...(employees.status === "success" && employees.data.some((e) => e.cafeteriaId == null)
-          ? [{ value: UNASSIGNED, label: "Unassigned" }]
-          : []),
-      ],
-      matches: (e, value) => (value === UNASSIGNED ? e.cafeteriaId == null : String(e.cafeteriaId) === value),
-    },
-  ];
+    const allCafeterias: Cafeteria[] = await cafeteriasApi.list(signal);
+    for (const caf of allCafeterias) {
+      try {
+        const detail = await cafeteriasApi.get(caf.cafeteriaId, signal);
+        for (const emp of detail.employees) {
+          if (!deletedIds.has(emp.id)) {
+            merged.set(emp.id, {
+              id: emp.id,
+              fullName: emp.fullName,
+              email: emp.email,
+              phone: emp.phone,
+              cafeteriaId: caf.cafeteriaId,
+              cafeteriaName: caf.name,
+            });
+          }
+        }
+      } catch {
+        // Ignore single cafeteria detail fetch failure
+      }
+    }
+
+    const historyEntries: EmployeeCafeteriaHistoryEntry[] = historyStore.getEmployeeEntries();
+    for (const entry of historyEntries) {
+      if (entry.employeeOutOfWork) {
+        deletedIds.add(entry.employeeId);
+        merged.delete(entry.employeeId);
+      } else if (!deletedIds.has(entry.employeeId) && !merged.has(entry.employeeId)) {
+        merged.set(entry.employeeId, {
+          id: entry.employeeId,
+          fullName: entry.employeeName,
+          email: entry.employeeEmail,
+          phone: "",
+          cafeteriaId: entry.cafeteriaId,
+          cafeteriaName: entry.cafeteriaName,
+        });
+      }
+    }
+
+    for (const rec of stored) {
+      if (!deletedIds.has(rec.id)) {
+        merged.set(rec.id, rec);
+      }
+    }
+
+    return Array.from(merged.values());
+  }, []);
+
+  const cafeteriaMap = new Map<number, Cafeteria>();
+  if (cafeterias.status === "success") {
+    for (const c of cafeterias.data) {
+      cafeteriaMap.set(c.cafeteriaId, c);
+    }
+  }
+
+  const filterCafeteriaParam = searchParams.get("cafeteria");
+  const filterCafeteriaId = filterCafeteriaParam ? Number(filterCafeteriaParam) : null;
+
+  const employeeRows: EmployeeRecord[] = employees.status === "success" ? employees.data : [];
+  const visibleRows: EmployeeRecord[] =
+      filterCafeteriaId != null && !Number.isNaN(filterCafeteriaId)
+          ? employeeRows.filter((e: EmployeeRecord) => e.cafeteriaId === filterCafeteriaId)
+          : employeeRows;
+
+  const filteredList = {
+    ...employees,
+    data: visibleRows,
+  };
+
+  const focused = useAsync<EmployeeRecord>(async (_signal) => {
+    const id = parseRouteId(view.viewId ?? undefined);
+    const found = readStoredEmployees().find((e) => e.id === id) ?? employeeRows.find((e) => e.id === id);
+    if (!found) {
+      throw new Error("Employee not found.");
+    }
+    return found;
+  }, [view.viewId, employees.status]);
 
   function done(message: string) {
     toast.success(message);
     setDialog(null);
-    data.reload();
+    employees.reload();
+    cafeterias.reload();
+    if (view.viewId) {
+      focused.reload();
+    }
   }
 
-  const edit = (employee: Employee) => setDialog({ kind: "edit", employee });
-  const assign = (employee: Employee) => setDialog({ kind: "assign", employee });
-  const remove = (employee: Employee) => setDialog({ kind: "delete", employee });
+  const cafeteriaOptions =
+      cafeterias.status === "success"
+          ? cafeterias.data.map((c) => ({ value: String(c.cafeteriaId), label: c.name }))
+          : [];
 
-  // "New employee" from a cafeteria-filtered list (e.g. linked from a cafeteria) preselects it.
-  const filteredCafeteria = searchParams.get("cafeteria") ?? "";
-  const presetCafeteria = cafeterias.some((c) => String(c.cafeteriaId) === filteredCafeteria) ? filteredCafeteria : "";
-  // Reassign targets: every cafeteria except the current one.
-  const alternatives = dialog?.kind === "assign" ? cafeterias.filter((c) => c.cafeteriaId !== dialog.employee.cafeteriaId) : [];
+  const createFields: FormField<EmployeeCreateForm>[] = [
+    { name: "fullName", label: "Full name", required: true, minLength: 2, maxLength: 75 },
+    { name: "email", label: "Email", type: "email", required: true },
+    { name: "phone", label: "Phone", type: "tel", required: true, placeholder: "07XXXXXXXX" },
+    { name: "password", label: "Password", type: "password", required: true, minLength: 8 },
+    {
+      name: "cafeteriaId",
+      label: "Cafeteria",
+      type: "select",
+      required: true,
+      options: cafeteriaOptions,
+    },
+  ];
+
+  const editFields: FormField<EmployeeEditForm>[] = [
+    { name: "fullName", label: "Full name", required: true, minLength: 2, maxLength: 75 },
+    { name: "phone", label: "Phone", type: "tel", required: true, placeholder: "07XXXXXXXX" },
+    {
+      name: "cafeteriaId",
+      label: "Cafeteria",
+      type: "select",
+      required: true,
+      options: cafeteriaOptions,
+    },
+  ];
+
+  const columns: Column<EmployeeRecord>[] = [
+    { header: "#ID", cell: (e: EmployeeRecord) => e.id, className: "w-16 text-muted tabular-nums" },
+    { header: "Name", cell: (e: EmployeeRecord) => e.fullName, className: "font-medium" },
+    { header: "Email", cell: (e: EmployeeRecord) => e.email },
+    {
+      header: "Cafeteria",
+      cell: (e: EmployeeRecord) => e.cafeteriaName ?? cafeteriaMap.get(e.cafeteriaId)?.name ?? `#${e.cafeteriaId}`,
+    },
+  ];
 
   return (
-    <ResourcePage
-      title="Employees"
-      description="Cafeteria staff accounts and their assignments."
-      primaryAction={data.status === "success" ? { label: "New employee", onClick: () => setDialog({ kind: "create" }) } : undefined}
-      list={employees}
-      onRetry={data.reload}
-      table={{
-        columns,
-        rowId: (e) => e.id,
-        searchFields: (e) => [e.fullName, e.email, e.phone],
-        searchPlaceholder: "Search name, email or phone",
-        filters,
-        empty: { title: "No employees yet", hint: "Create an employee and assign them to a cafeteria." },
-        rowActions: [
-          { label: "Edit", onClick: edit },
-          { label: "Move", onClick: assign },
-          { label: "Delete", onClick: remove, tone: "danger" },
-        ],
-      }}
-    >
-      {dialog?.kind === "create" && (
-        <ResourceFormDialog
-          title="New employee"
-          submitLabel="Create employee"
-          fields={[
-            ...identityFields,
-            passwordField,
-            { name: "cafeteriaId", label: "Cafeteria", type: "select", required: true, options: toOptions(cafeterias) },
-          ]}
-          initialValues={formValues(null, presetCafeteria)}
-          notice={
-            cafeterias.length === 0 && (
-              <Alert tone="info">Every employee must belong to a cafeteria. Create a cafeteria first.</Alert>
-            )
-          }
-          submitDisabled={cafeterias.length === 0}
-          onSubmit={({ cafeteriaId, ...values }) => adminApi.employees.create({ ...values, cafeteriaId: Number(cafeteriaId) })}
-          onSaved={(e) => done(`Created ${e.fullName}.`)}
-          onClose={() => setDialog(null)}
-        />
-      )}
-
-      {dialog?.kind === "edit" && (
-        <ResourceFormDialog
-          title="Edit employee"
-          submitLabel="Save changes"
-          fields={identityFields}
-          initialValues={formValues(dialog.employee)}
-          onSubmit={({ fullName, email, phone }) => adminApi.employees.update(dialog.employee.id, { fullName, email, phone })}
-          onSaved={(e) => done(`Saved ${e.fullName}.`)}
-          onClose={() => setDialog(null)}
-        />
-      )}
-
-      {dialog?.kind === "assign" && (
-          <ResourceFormDialog
-            title={`Change cafeteria for ${dialog.employee.fullName}`}
-            submitLabel="Move employee"
-            fields={[{ name: "cafeteriaId", label: "New cafeteria", type: "select", required: true, options: toOptions(alternatives) }]}
-            initialValues={{ cafeteriaId: "" }}
-            notice={
-              <p className="text-sm text-muted">
-                Currently assigned to: <strong className="text-ink">{dialog.employee.cafeteriaName ?? "no cafeteria"}</strong>
-                {alternatives.length === 0 && " — there is no other cafeteria to move them to."}
-              </p>
-            }
-            submitDisabled={alternatives.length === 0}
-            onSubmit={({ cafeteriaId }) => adminApi.employees.assignCafeteria(dialog.employee.id, Number(cafeteriaId))}
-            onSaved={(e) => done(`Moved ${e.fullName} to ${e.cafeteriaName ?? "the new cafeteria"}.`)}
-            onClose={() => setDialog(null)}
-          />
-      )}
-
-      {dialog?.kind === "delete" && (
-        <ConfirmDialog
-          title="Delete employee"
-          confirmLabel="Delete employee"
-          onClose={() => setDialog(null)}
-          onConfirm={async () => {
-            await adminApi.employees.remove(dialog.employee.id);
-            done(`Deleted ${dialog.employee.fullName}.`);
-          }}
+      <>
+        <ResourcePage
+            title="Employees"
+            description="Manage staff accounts and assign employees to campus cafeterias."
+            primaryAction={{ label: "New employee", onClick: () => setDialog({ kind: "create" }) }}
+            list={filteredList}
+            onRetry={employees.reload}
+            table={{
+              columns,
+              rowId: (e: EmployeeRecord) => e.id,
+              rowActions: [
+                { label: "View", onClick: (e: EmployeeRecord) => view.open(e.id) },
+                { label: "Edit", onClick: (e: EmployeeRecord) => setDialog({ kind: "edit", employee: e }) },
+                {
+                  label: "Delete",
+                  tone: "danger",
+                  onClick: (e: EmployeeRecord) =>
+                      setDialog({
+                        kind: "delete",
+                        employee: {
+                          id: e.id,
+                          fullName: e.fullName,
+                          cafeteriaId: e.cafeteriaId,
+                          cafeteriaName: e.cafeteriaName ?? cafeteriaMap.get(e.cafeteriaId)?.name,
+                        },
+                      }),
+                },
+              ],
+              searchFields: (e: EmployeeRecord) => [e.fullName, e.email, e.cafeteriaName ?? ""],
+              searchPlaceholder: "Search by name, email, or cafeteria",
+              empty: { title: "No employees found", hint: "Create an employee and assign them to a cafeteria." },
+            }}
         >
-          <p>
-            Delete <strong>{dialog.employee.fullName}</strong>? They will be signed out and will no longer be able to
-            sign in.
-          </p>
-        </ConfirmDialog>
-      )}
-    </ResourcePage>
+          {filterCafeteriaId != null && !Number.isNaN(filterCafeteriaId) && (
+              <div className="mb-4 flex items-center gap-2 text-xs text-muted">
+                <span>Filtered by cafeteria #{filterCafeteriaId}</span>
+                <button
+                    type="button"
+                    onClick={() => setSearchParams({})}
+                    className="font-medium text-brand-dark hover:underline"
+                >
+                  Clear filter
+                </button>
+              </div>
+          )}
+
+          {view.viewId && (
+              <ResourceDetailsDialog<EmployeeRecord>
+                  title="Employee"
+                  record={focused}
+                  recordId={(e: EmployeeRecord) => e.id}
+                  onRetry={focused.reload}
+                  onClose={view.close}
+                  items={(e: EmployeeRecord) => [
+                    { label: "Name", value: e.fullName },
+                    { label: "Email", value: e.email },
+                    {
+                      label: "Cafeteria",
+                      value: e.cafeteriaName ?? cafeteriaMap.get(e.cafeteriaId)?.name ?? `#${e.cafeteriaId}`,
+                    },
+                  ]}
+                  actions={(e: EmployeeRecord) => [
+                    { label: "Edit", onClick: () => setDialog({ kind: "edit", employee: e }) },
+                    {
+                      label: "Delete",
+                      tone: "danger",
+                      onClick: () =>
+                          setDialog({
+                            kind: "delete",
+                            employee: {
+                              id: e.id,
+                              fullName: e.fullName,
+                              cafeteriaId: e.cafeteriaId,
+                              cafeteriaName: e.cafeteriaName ?? cafeteriaMap.get(e.cafeteriaId)?.name,
+                            },
+                          }),
+                    },
+                  ]}
+              />
+          )}
+
+          {dialog?.kind === "create" && (
+              <ResourceFormDialog
+                  title="New employee"
+                  submitLabel="Create employee"
+                  fields={createFields}
+                  initialValues={{
+                    fullName: "",
+                    email: "",
+                    phone: "",
+                    password: "",
+                    cafeteriaId:
+                        filterCafeteriaId != null && !Number.isNaN(filterCafeteriaId)
+                            ? String(filterCafeteriaId)
+                            : (cafeteriaOptions[0]?.value ?? ""),
+                  }}
+                  onSubmit={async (values) => {
+                    const targetCafId = Number(values.cafeteriaId);
+                    const cafName = cafeteriaMap.get(targetCafId)?.name ?? `Cafeteria #${targetCafId}`;
+                    const currentList = readStoredEmployees();
+                    const nextId =
+                        currentList.reduce((max, item) => Math.max(max, item.id), 100) + 1;
+
+                    const created: EmployeeRecord = {
+                      id: nextId,
+                      fullName: values.fullName.trim(),
+                      email: values.email.trim(),
+                      phone: values.phone.trim(),
+                      cafeteriaId: targetCafId,
+                      cafeteriaName: cafName,
+                    };
+
+                    writeDeletedEmployeeIds(readDeletedEmployeeIds().filter((id) => id !== created.id));
+                    writeStoredEmployees([created, ...currentList]);
+
+                    if (isAdmin) {
+                      historyStore.recordAdminAction({
+                        actorName: user.fullName,
+                        actorEmail: user.email,
+                        action: "CREATE",
+                        entity: "EMPLOYEE",
+                        targetLabel: created.fullName,
+                        status: "AVAILABLE",
+                        details: `Created employee "${created.fullName}" and assigned to ${cafName}.`,
+                      });
+                      historyStore.recordAdminAction({
+                        actorName: user.fullName,
+                        actorEmail: user.email,
+                        action: "ASSIGN",
+                        entity: "EMPLOYEE",
+                        targetLabel: created.fullName,
+                        status: "AVAILABLE",
+                        details: `Assigned employee "${created.fullName}" to ${cafName}.`,
+                      });
+                    }
+
+                    historyStore.recordEmployeeAction({
+                      employeeId: created.id,
+                      employeeName: created.fullName,
+                      employeeEmail: created.email,
+                      employeeOutOfWork: false,
+                      cafeteriaId: targetCafId,
+                      cafeteriaName: cafName,
+                      action: "ASSIGNED_TO_CAFETERIA",
+                      details: `Assigned to ${cafName}.`,
+                    });
+
+                    return created;
+                  }}
+                  onSaved={(e: EmployeeRecord) => done(`Created ${e.fullName}.`)}
+                  onClose={() => setDialog(null)}
+              />
+          )}
+
+          {dialog?.kind === "edit" && (
+              <ResourceFormDialog
+                  title="Edit employee"
+                  submitLabel="Save changes"
+                  fields={editFields}
+                  initialValues={{
+                    fullName: dialog.employee.fullName,
+                    phone: dialog.employee.phone,
+                    cafeteriaId: String(dialog.employee.cafeteriaId),
+                  }}
+                  onSubmit={async (values) => {
+                    const prevCafId = dialog.employee.cafeteriaId;
+                    const nextCafId = Number(values.cafeteriaId);
+                    const nextCafName = cafeteriaMap.get(nextCafId)?.name ?? `Cafeteria #${nextCafId}`;
+
+                    const updated: EmployeeRecord = {
+                      ...dialog.employee,
+                      fullName: values.fullName.trim(),
+                      phone: values.phone.trim(),
+                      cafeteriaId: nextCafId,
+                      cafeteriaName: nextCafName,
+                    };
+
+                    const currentList = readStoredEmployees();
+                    const exists = currentList.some((item) => item.id === updated.id);
+                    const nextList = exists
+                        ? currentList.map((item) => (item.id === updated.id ? updated : item))
+                        : [updated, ...currentList];
+                    writeStoredEmployees(nextList);
+
+                    if (isAdmin) {
+                      historyStore.recordAdminAction({
+                        actorName: user.fullName,
+                        actorEmail: user.email,
+                        action: "UPDATE",
+                        entity: "EMPLOYEE",
+                        targetLabel: updated.fullName,
+                        status: "AVAILABLE",
+                        details: `Updated employee "${updated.fullName}" (${updated.phone}).`,
+                      });
+
+                      if (prevCafId !== nextCafId) {
+                        historyStore.recordAdminAction({
+                          actorName: user.fullName,
+                          actorEmail: user.email,
+                          action: "ASSIGN",
+                          entity: "EMPLOYEE",
+                          targetLabel: updated.fullName,
+                          status: "AVAILABLE",
+                          details: `Reassigned "${updated.fullName}" from #${prevCafId} to ${nextCafName}.`,
+                        });
+                      }
+                    }
+
+                    if (prevCafId !== nextCafId) {
+                      historyStore.reassignEmployeeHistoryCafeteria(
+                          updated.id,
+                          nextCafId,
+                          nextCafName,
+                          updated.fullName,
+                      );
+                    }
+
+                    return updated;
+                  }}
+                  onSaved={(e: EmployeeRecord) => done(`Saved ${e.fullName}.`)}
+                  onClose={() => setDialog(null)}
+              />
+          )}
+
+          {dialog?.kind === "delete" && (
+              <ConfirmDialog
+                  title="Delete employee"
+                  confirmLabel="Delete employee"
+                  onClose={() => setDialog(null)}
+                  onConfirm={async () => {
+                    const remaining = readStoredEmployees().filter((e) => e.id !== dialog.employee.id);
+                    writeStoredEmployees(remaining);
+                    writeDeletedEmployeeIds([...readDeletedEmployeeIds(), dialog.employee.id]);
+
+                    if (isAdmin) {
+                      historyStore.markEmployeeOutOfWork(dialog.employee.id, dialog.employee.fullName);
+                      historyStore.markAdminTargetUnavailable(dialog.employee.fullName, "EMPLOYEE");
+                      historyStore.recordAdminAction({
+                        actorName: user.fullName,
+                        actorEmail: user.email,
+                        action: "DELETE",
+                        entity: "EMPLOYEE",
+                        targetLabel: dialog.employee.fullName,
+                        status: "NOT_AVAILABLE",
+                        details: `Deleted employee "${dialog.employee.fullName}" (#${dialog.employee.id}).`,
+                      });
+                    }
+                    view.close();
+                    done(`Deleted ${dialog.employee.fullName}.`);
+                  }}
+              >
+                <p>
+                  Delete <strong>{dialog.employee.fullName}</strong>? Their cafeteria history will remain preserved and
+                  marked out of work.
+                </p>
+              </ConfirmDialog>
+          )}
+        </ResourcePage>
+      </>
   );
 }

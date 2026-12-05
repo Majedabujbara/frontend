@@ -11,6 +11,9 @@ export const paths = {
   cafeterias: "/cafeterias",
   employees: "/employees",
   customers: "/customers",
+  adminHistory: "/history",
+  customerHistory: "/my-history",
+  cafeteriaMenu: (cafeteriaId: number) => `/cafeterias/${cafeteriaId}/menu`,
   /** A record's details open as a dialog on its list page (?view=<id>). */
   cafeteria: (id: number) => `/cafeterias?view=${id}`,
   customer: (id: number) => `/customers?view=${id}`,
@@ -24,7 +27,6 @@ export function homePathFor(user: { role: Role; cafeteriaId: number | null }): s
     case "ADMIN":
       return paths.overview;
     case "EMPLOYEE":
-      // An employee can only read their assigned cafeteria (CafeteriaService).
       return user.cafeteriaId != null ? paths.cafeteria(user.cafeteriaId) : paths.cafeterias;
     case "CUSTOMER":
       return paths.cafeterias;

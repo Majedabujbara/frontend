@@ -1,22 +1,42 @@
 @import "tailwindcss";
 
-/* Luqmatna palette (carried over from the previous UI). Used as Tailwind utilities: bg-cream, text-ink, border-line, ... */
-@theme {
-  --font-sans: Tahoma, Arial, sans-serif;
+:root {
+  --bg: #f4f7f9;
+  --surface: #ffffff;
+  --sidebar: #3e5266;
+  --sidebar-active: #4d86b3;
+  --sidebar-text: #dbe5ef;
+  --ink: #202e3b;
+  --muted: #4a5568;
+  --line: #dce4ec;
+  --field: #f8fafc;
+  --sand: #e8eff6;
+  --primary: #3b5b75;
+  --primary-hover: #2e4a62;
+  --accent: #4d86b3;
+  --highlight: #c28e58;
+  --danger: #b91c1c;
+}
 
-  --color-cream: #f7f3ec;
-  --color-ink: #29251f;
-  --color-muted: #81796f;
-  --color-line: #e9e2d6;
-  --color-field: #faf8f4;
-  --color-sand: #f5ead8;
-  --color-brand: #a8661d;
-  --color-brand-dark: #8c5316;
-  --color-danger: #b42318;
+@theme {
+  --font-sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+
+  --color-cream: var(--bg);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-field: var(--field);
+  --color-sand: var(--sand);
+  --color-brand: var(--accent);
+  --color-brand-dark: var(--primary-hover);
+  --color-danger: var(--danger);
 }
 
 @layer base {
   body {
-    @apply bg-cream font-sans text-ink antialiased;
+    background-color: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans), sans-serif;
+    @apply antialiased;
   }
 }

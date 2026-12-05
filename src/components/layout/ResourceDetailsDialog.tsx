@@ -1,56 +1,100 @@
-import type { ReactNode } from "react";
-import { AsyncView } from "@/components/ui/AsyncView";
 import { Button } from "@/components/ui/Button";
-import { DetailList } from "@/components/ui/DetailList";
-import { Dialog } from "@/components/ui/Dialog";
+import { AsyncView } from "@/components/ui/AsyncView";
 import type { AsyncState } from "@/lib/useAsync";
-import type { Action, DetailItem } from "./resource";
 
-/** Full view of one record: its #ID, label/value pairs, optional extra content, and actions. */
-export function ResourceDetailsDialog<D>({
-  title,
-  record,
-  recordId,
-  onRetry,
-  items,
-  actions = () => [],
-  children,
-  onClose,
-}: {
+export interface DetailItem {
+  label: string;
+  value: string | number;
+}
+
+export interface DetailAction {
+  label: string;
+  onClick: () => void;
+  tone?: "default" | "danger";
+}
+
+export function ResourceDetailsDialog<T>({
+                                           title,
+                                           record,
+                                           onRetry,
+                                           onClose,
+                                           items,
+                                           actions,
+                                         }: {
   title: string;
-  record: AsyncState<D>;
-  /** The backend identifier of the record; always shown first as "#ID". */
-  recordId: (record: D) => number;
-  onRetry?: () => void;
-  items: (record: D) => readonly DetailItem[];
-  actions?: (record: D) => readonly Action[];
-  /** Extra sections below the details (e.g. related records). */
-  children?: (record: D) => ReactNode;
+  record: AsyncState<T>;
+  recordId?: (row: T) => string | number;
+  onRetry: () => void;
   onClose: () => void;
+  items: (row: T) => DetailItem[];
+  actions?: (row: T) => DetailAction[];
 }) {
-  const recordActions = record.status === "success" ? actions(record.data) : [];
-
   return (
-    <Dialog
-      title={title}
-      onClose={onClose}
-      footer={
-        recordActions.length > 0 &&
-        recordActions.map((action) => (
-          <Button key={action.label} variant={action.tone ?? "secondary"} onClick={action.onClick}>
-            {action.label}
-          </Button>
-        ))
-      }
-    >
-      <AsyncView state={record} onRetry={onRetry}>
-        {(data) => (
-          <div className="flex flex-col gap-6">
-            <DetailList items={[{ label: "#ID", value: recordId(data) }, ...items(data)]} />
-            {children?.(data)}
+      <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${title} details`}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]"
+      >
+        <div className="w-full max-w-lg rounded-2xl border border-(--line) bg-white p-6 shadow-xl">
+          <div className="flex items-start justify-between gap-4 border-b border-(--line) pb-4">
+            <h2 className="text-lg font-semibold text-ink">{title}</h2>
+            <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close details"
+                className="cursor-pointer rounded-lg px-2 py-1 text-base font-medium text-muted transition-colors hover:bg-field hover:text-ink"
+            >
+              ✕
+            </button>
           </div>
-        )}
-      </AsyncView>
-    </Dialog>
+
+          <div className="mt-4">
+            <AsyncView state={record} onRetry={onRetry}>
+              {(row) => (
+                  <>
+                    <dl className="overflow-hidden rounded-xl border border-(--line) bg-white text-sm">
+                      {items(row).map((item, idx) => (
+                          <div
+                              key={idx}
+                              className={`grid grid-cols-3 gap-4 px-4 py-3 ${idx > 0 ? "border-t border-(--line)" : ""}`}
+                          >
+                            <dt className="font-medium text-muted">{item.label}</dt>
+                            <dd className="col-span-2 font-medium text-ink">{item.value}</dd>
+                          </div>
+                      ))}
+                    </dl>
+
+                    <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-(--line) pt-4">
+                      <Button type="button" variant="secondary" onClick={onClose}>
+                        Rollback
+                      </Button>
+
+                      {actions && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            {actions(row).map((act, idx) => (
+                                <Button
+                                    key={idx}
+                                    type="button"
+                                    variant={act.tone === "danger" ? "primary" : "secondary"}
+                                    onClick={act.onClick}
+                                    className={
+                                      act.tone === "danger"
+                                          ? "border-rose-300 bg-rose-100 text-rose-800 hover:bg-rose-200"
+                                          : "border-orange-300 bg-orange-100 text-orange-800 hover:bg-orange-200"
+                                    }
+                                >
+                                  {act.label}
+                                </Button>
+                            ))}
+                          </div>
+                      )}
+                    </div>
+                  </>
+              )}
+            </AsyncView>
+          </div>
+        </div>
+      </div>
   );
 }

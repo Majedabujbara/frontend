@@ -1,12 +1,3 @@
-/**
- * Catalog items (ADMIN only — /api/admin/items).
- *
- * Backend rules reflected here:
- * - only active items are listed; deleting deactivates the item (soft delete),
- *   so it disappears from the list and its name becomes available again;
- * - names are trimmed and must be unique (case-insensitive) among active items;
- * - prices are rounded to 2 decimals and must be greater than zero.
- */
 import { useState } from "react";
 import { itemsApi, type Item } from "@/api/items";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -14,134 +5,158 @@ import { useToast } from "@/components/ui/Toast";
 import { ResourceDetailsDialog } from "@/components/layout/ResourceDetailsDialog";
 import { ResourceFormDialog } from "@/components/layout/ResourceFormDialog";
 import { ResourcePage } from "@/components/layout/ResourcePage";
-import { pickFromList, type Column, type FormField } from "@/components/layout/resource";
+import type { Column, FormField } from "@/components/layout/resource";
 import { formatPrice } from "@/lib/format";
+import { parseRouteId } from "@/lib/parseRouteId";
 import { useAsync } from "@/lib/useAsync";
 import { useViewParam } from "@/lib/useViewParam";
 
-type ItemForm = { name: string; price: string };
+interface ItemFormValues {
+    name: string;
+    price: string;
+}
 
 type DialogState =
-  | { kind: "create" }
-  | { kind: "edit"; item: Item }
-  | { kind: "delete"; item: Item };
+    | { kind: "create" }
+    | { kind: "edit"; item: Item }
+    | { kind: "delete"; item: Item };
 
-const columns: Column<Item>[] = [
-  { header: "Name", cell: (i) => i.name, className: "font-medium" },
-  { header: "Price", cell: (i) => formatPrice(i.price), className: "text-right tabular-nums" },
+const fields: FormField<ItemFormValues>[] = [
+    { name: "name", label: "Name", required: true, minLength: 2, maxLength: 75 },
+    {
+        name: "price",
+        label: "Price",
+        type: "number",
+        required: true,
+        step: 0.01,
+        min: 0.01,
+        max: 999999.99,
+        placeholder: "0.00",
+    },
 ];
-
-// CreateItemRequest / UpdateItemRequest
-const fields: FormField<ItemForm>[] = [
-  { name: "name", label: "Name", required: true, minLength: 2, maxLength: 120, hint: "Must be unique among active items." },
-  {
-    name: "price",
-    label: "Price",
-    type: "number",
-    required: true,
-    min: 0.01,
-    max: 99999999.99,
-    step: 0.01,
-    placeholder: "0.00",
-    hint: "Greater than zero, up to 2 decimal places.",
-  },
-];
-
-const toRequest = ({ name, price }: ItemForm) => ({ name, price: Number(price) });
 
 export function ItemPage() {
-  const toast = useToast();
-  const view = useViewParam();
-  const [dialog, setDialog] = useState<DialogState | null>(null);
-  const items = useAsync((signal) => itemsApi.list(signal), []);
-  const viewed = view.viewId ? pickFromList(items, (i) => String(i.itemId) === view.viewId) : null;
+    const toast = useToast();
+    const view = useViewParam();
+    const [dialog, setDialog] = useState<DialogState | null>(null);
 
-  function done(message: string) {
-    toast.success(message);
-    setDialog(null);
-    items.reload();
-  }
+    const list = useAsync<Item[]>((signal) => itemsApi.list(signal), []);
+    const focused = useAsync<Item>(
+        async (signal) => {
+            if (!view.viewId) {
+                throw new Error("No item selected.");
+            }
+            return itemsApi.get(parseRouteId(view.viewId), signal);
+        },
+        [view.viewId],
+    );
 
-  const edit = (item: Item) => setDialog({ kind: "edit", item });
-  const remove = (item: Item) => setDialog({ kind: "delete", item });
+    function done(message: string) {
+        toast.success(message);
+        setDialog(null);
+        list.reload();
+    }
 
-  return (
-    <ResourcePage
-      title="Items"
-      description="Create and manage the items on the menu."
-      primaryAction={{ label: "New item", onClick: () => setDialog({ kind: "create" }) }}
-      list={items}
-      onRetry={items.reload}
-      table={{
-        columns,
-        rowId: (i) => i.itemId,
-        searchFields: (i) => [i.name],
-        searchPlaceholder: "Search by name",
-        empty: { title: "No items yet", hint: "Create the first item for the menu." },
-        rowActions: [
-          { label: "View", onClick: (i) => view.open(i.itemId) },
-          { label: "Edit", onClick: edit },
-          { label: "Delete", onClick: remove, tone: "danger" },
-        ],
-      }}
-    >
-      {viewed && (
-        <ResourceDetailsDialog
-          title="Item"
-          record={viewed}
-          recordId={(i) => i.itemId}
-          onClose={view.close}
-          items={(i) => [
-            { label: "Name", value: i.name },
-            { label: "Price", value: formatPrice(i.price) },
-          ]}
-          actions={(i) => [
-            { label: "Edit", onClick: () => edit(i) },
-            { label: "Delete", onClick: () => remove(i), tone: "danger" },
-          ]}
-        />
-      )}
+    const columns: Column<Item>[] = [
+        { header: "Name", cell: (i: Item) => i.name, className: "font-medium" },
+        { header: "Price", cell: (i: Item) => formatPrice(i.price) },
+    ];
 
-      {dialog?.kind === "create" && (
-        <ResourceFormDialog
-          title="New item"
-          submitLabel="Create item"
-          fields={fields}
-          initialValues={{ name: "", price: "" }}
-          onSubmit={(values) => itemsApi.create(toRequest(values))}
-          onSaved={(i) => done(`Created ${i.name}.`)}
-          onClose={() => setDialog(null)}
-        />
-      )}
-
-      {dialog?.kind === "edit" && (
-        <ResourceFormDialog
-          title="Edit item"
-          submitLabel="Save changes"
-          fields={fields}
-          initialValues={{ name: dialog.item.name, price: formatPrice(dialog.item.price) }}
-          onSubmit={(values) => itemsApi.update(dialog.item.itemId, toRequest(values))}
-          onSaved={(i) => done(`Saved ${i.name}.`)}
-          onClose={() => setDialog(null)}
-        />
-      )}
-
-      {dialog?.kind === "delete" && (
-        <ConfirmDialog
-          title="Delete item"
-          confirmLabel="Delete item"
-          onClose={() => setDialog(null)}
-          onConfirm={async () => {
-            await itemsApi.remove(dialog.item.itemId);
-            view.close();
-            done(`Deleted ${dialog.item.name}.`);
-          }}
+    return (
+        <ResourcePage
+            title="Items"
+            description="Master catalog of cafeteria menu items."
+            primaryAction={{ label: "New item", onClick: () => setDialog({ kind: "create" }) }}
+            list={list}
+            onRetry={list.reload}
+            table={{
+                columns,
+                rowId: (i: Item) => i.itemId,
+                searchFields: (i: Item) => [i.name],
+                searchPlaceholder: "Search by name",
+                empty: { title: "No items yet", hint: "Create menu items to build cafeteria menus." },
+                rowActions: [
+                    { label: "View", onClick: (i: Item) => view.open(i.itemId) },
+                    { label: "Edit", onClick: (i: Item) => setDialog({ kind: "edit", item: i }) },
+                    { label: "Delete", tone: "danger", onClick: (i: Item) => setDialog({ kind: "delete", item: i }) },
+                ],
+            }}
         >
-          <p>
-            Delete <strong>{dialog.item.name}</strong>? It will be removed from the menu.
-          </p>
-        </ConfirmDialog>
-      )}
-    </ResourcePage>
-  );
+            {view.viewId && (
+                <ResourceDetailsDialog
+                    title="Item"
+                    record={focused}
+                    recordId={(i: Item) => i.itemId}
+                    onRetry={focused.reload}
+                    onClose={view.close}
+                    items={(i: Item) => [
+                        { label: "#ID", value: i.itemId },
+                        { label: "Name", value: i.name },
+                        { label: "Price", value: formatPrice(i.price) },
+                    ]}
+                    actions={(i: Item) => [
+                        {
+                            label: "Edit",
+                            onClick: () => {
+                                view.close();
+                                setDialog({ kind: "edit", item: i });
+                            },
+                        },
+                        {
+                            label: "Delete",
+                            tone: "danger",
+                            onClick: () => {
+                                view.close();
+                                setDialog({ kind: "delete", item: i });
+                            },
+                        },
+                    ]}
+                />
+            )}
+
+            {dialog?.kind === "create" && (
+                <ResourceFormDialog
+                    title="New item"
+                    submitLabel="Create item"
+                    fields={fields}
+                    initialValues={{ name: "", price: "" }}
+                    onSubmit={async (values: ItemFormValues) =>
+                        itemsApi.create({ name: values.name, price: Number(values.price) })
+                    }
+                    onSaved={(i: Item) => done(`Created ${i.name}.`)}
+                    onClose={() => setDialog(null)}
+                />
+            )}
+
+            {dialog?.kind === "edit" && (
+                <ResourceFormDialog
+                    title="Edit item"
+                    submitLabel="Save changes"
+                    fields={fields}
+                    initialValues={{ name: dialog.item.name, price: String(dialog.item.price) }}
+                    onSubmit={async (values: ItemFormValues) =>
+                        itemsApi.update(dialog.item.itemId, { name: values.name, price: Number(values.price) })
+                    }
+                    onSaved={(i: Item) => done(`Saved ${i.name}.`)}
+                    onClose={() => setDialog(null)}
+                />
+            )}
+
+            {dialog?.kind === "delete" && (
+                <ConfirmDialog
+                    title="Delete item"
+                    confirmLabel="Delete item"
+                    onClose={() => setDialog(null)}
+                    onConfirm={async () => {
+                        await itemsApi.remove(dialog.item.itemId);
+                        done(`Deleted ${dialog.item.name}.`);
+                    }}
+                >
+                    <p>
+                        Delete <strong>{dialog.item.name}</strong>? It will be removed from menus.
+                    </p>
+                </ConfirmDialog>
+            )}
+        </ResourcePage>
+    );
 }

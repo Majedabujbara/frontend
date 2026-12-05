@@ -2,6 +2,7 @@ import { createBrowserRouter } from "react-router-dom";
 import { RequireAuth, RequireGuest, RequireRole, RoleHomeRedirect } from "@/auth/guards";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { AuthLayout } from "@/components/layout/AuthLayout";
+import { AdminHistoryPage } from "@/pages/admin/AdminHistoryPage";
 import { AdminOverviewPage } from "@/pages/admin/AdminOverviewPage";
 import { CafeteriaPage } from "@/pages/admin/Cafeteria";
 import { CustomerPage } from "@/pages/admin/Customer";
@@ -9,6 +10,8 @@ import { EmployeePage } from "@/pages/admin/Employee";
 import { ItemPage } from "@/pages/admin/Item";
 import { LoginPage } from "@/pages/auth/LoginPage";
 import { RegisterPage } from "@/pages/auth/RegisterPage";
+import { CafeteriaMenuPage } from "@/pages/customer/CafeteriaMenuPage";
+import { CustomerHistoryPage } from "@/pages/customer/CustomerHistoryPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 import { ProfilePage } from "@/pages/ProfilePage";
 import { paths } from "./paths";
@@ -35,8 +38,19 @@ export const router = createBrowserRouter([
         children: [
           // Every signed-in role
           { path: paths.profile, element: <ProfilePage /> },
-          // Read-only for non-admins; management actions are gated inside the page.
           { path: paths.cafeterias, element: <CafeteriaPage /> },
+          { path: "/cafeterias/:cafeteriaId/menu", element: <CafeteriaMenuPage /> },
+
+          // CUSTOMER & EMPLOYEE/ADMIN history routes
+          {
+            element: <RequireRole roles={["CUSTOMER"]} />,
+            children: [{ path: paths.customerHistory, element: <CustomerHistoryPage /> }],
+          },
+          {
+            element: <RequireRole roles={["ADMIN", "EMPLOYEE"]} />,
+            children: [{ path: paths.adminHistory, element: <AdminHistoryPage /> }],
+          },
+
           // ADMIN only
           {
             element: <RequireRole roles={["ADMIN"]} />,

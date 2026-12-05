@@ -1,104 +1,114 @@
-import { Button } from "@/components/ui/Button";
-import { DataTable, type Column } from "@/components/ui/DataTable";
+import { useState } from "react";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { FilterSelect, ListToolbar } from "@/components/ui/ListToolbar";
-import { Pagination } from "@/components/ui/Pagination";
-import { useListQuery } from "@/lib/useListQuery";
-import type { FilterConfig, RowAction } from "./resource";
+import { getCrudActionButtonClass } from "@/components/ui/DataTable";
+import type { Column, RowAction } from "@/components/layout/resource";
 
-export interface ResourceTableProps<T> {
-  rows: readonly T[];
-  columns: readonly Column<T>[];
-  /** The backend identifier of the record; shown as the "#ID" column. */
-  rowId: (row: T) => number;
-  /** Fields matched by the search box. */
-  searchFields: (row: T) => readonly (string | null | undefined)[];
-  searchPlaceholder: string;
-  filters?: readonly FilterConfig<T>[];
-  rowActions?: readonly RowAction<T>[];
-  /** Shown when the backend returned no records at all. */
-  empty: { title: string; hint?: string };
-  pageSize?: number;
+export interface ResourceTableEmpty {
+    title: string;
+    hint?: string;
 }
 
-/** Search, filters, table, row actions and pagination over a fully loaded list. */
-export function ResourceTable<T>({
-  rows,
-  columns,
-  rowId,
-  searchFields,
-  searchPlaceholder,
-  filters = [],
-  rowActions = [],
-  empty,
-  pageSize,
-}: ResourceTableProps<T>) {
-  const query = useListQuery(rows, {
-    searchFields,
-    filters: Object.fromEntries(filters.map((f) => [f.name, f.matches])),
-    pageSize,
-  });
+export interface ResourceTableProps<T extends object> {
+    rows: T[];
+    rowId: (row: T) => string | number;
+    columns: Column<T>[];
+    rowActions?: RowAction<T>[];
+    searchFields?: (row: T) => Array<string | number | boolean | null | undefined>;
+    searchPlaceholder?: string;
+    empty: ResourceTableEmpty;
+}
 
-  if (rows.length === 0) return <EmptyState title={empty.title}>{empty.hint}</EmptyState>;
+export function ResourceTable<T extends object>({
+                                                    rows,
+                                                    rowId,
+                                                    columns,
+                                                    rowActions,
+                                                    searchFields,
+                                                    searchPlaceholder = "Search…",
+                                                    empty,
+                                                }: ResourceTableProps<T>) {
+    const [query, setQuery] = useState("");
+    const trimmed = query.trim().toLowerCase();
 
-  const allColumns: readonly Column<T>[] =
-    rowActions.length === 0
-      ? columns
-      : [
-          ...columns,
-          {
-            header: "Actions",
-            className: "text-right",
-            cell: (row) => (
-              <div className="flex justify-end gap-1">
-                {rowActions.map((action) => (
-                  <Button
-                    key={action.label}
-                    variant="ghost"
-                    size="sm"
-                    className={action.tone === "danger" ? "text-danger" : ""}
-                    onClick={() => action.onClick(row)}
-                  >
-                    {action.label}
-                  </Button>
-                ))}
-              </div>
-            ),
-          },
-        ];
+    const filtered =
+        trimmed && searchFields
+            ? rows.filter((row) =>
+                searchFields(row).some((v: unknown) => String(v ?? "").toLowerCase().includes(trimmed)),
+            )
+            : rows;
 
-  return (
-    <>
-      <ListToolbar search={query.search} onSearch={query.setSearch} placeholder={searchPlaceholder}>
-        {filters.map((filter) => (
-          <FilterSelect
-            key={filter.name}
-            label={filter.label}
-            value={query.filterValue(filter.name)}
-            onChange={(value) => query.setFilter(filter.name, value)}
-          >
-            <option value="">{filter.allLabel}</option>
-            {filter.options.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </FilterSelect>
-        ))}
-      </ListToolbar>
+    return (
+        <div className="flex flex-col gap-4">
+            {searchFields && (
+                <input
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder={searchPlaceholder}
+                    className="w-full max-w-sm rounded-xl border border-(--line) bg-white px-3.5 py-2 text-sm text-ink transition-colors focus:outline-2 focus:outline-offset-1 focus:outline-sky-500"
+                />
+            )}
 
-      {query.total === 0 ? (
-        <EmptyState title="No matching results">
-          <Button variant="secondary" size="sm" onClick={query.clear}>
-            Clear search and filters
-          </Button>
-        </EmptyState>
-      ) : (
-        <>
-          <DataTable rows={query.rows} columns={allColumns} rowId={rowId} />
-          <Pagination page={query.page} pageCount={query.pageCount} total={query.total} onPage={query.setPage} />
-        </>
-      )}
-    </>
-  );
+            {filtered.length === 0 ? (
+                <EmptyState title={empty.title}>{empty.hint}</EmptyState>
+            ) : (
+                <div className="overflow-hidden rounded-2xl border border-(--line) bg-white shadow-xs">
+                    <div className="overflow-x-auto">
+                        <table className="w-full border-collapse text-left text-sm">
+                            <thead>
+                            <tr className="border-b border-(--line) bg-field text-xs font-semibold tracking-wider text-muted uppercase">
+                                {columns.map((col, idx) => (
+                                    <th key={idx} className={`px-4 py-3 ${col.headerClassName ?? ""}`}>
+                                        {col.header}
+                                    </th>
+                                ))}
+                                {rowActions && rowActions.length > 0 && (
+                                    <th className="px-4 py-3 text-center">ACTIONS</th>
+                                )}
+                            </tr>
+                            </thead>
+                            <tbody>
+                            {filtered.map((row, rowIdx) => (
+                                <tr
+                                    key={rowId(row)}
+                                    className={`transition-colors hover:bg-field/60 ${
+                                        rowIdx > 0 ? "border-t border-(--line)" : ""
+                                    }`}
+                                >
+                                    {columns.map((col, idx) => (
+                                        <td key={idx} className={`px-4 py-3 text-ink ${col.className ?? ""}`}>
+                                            {col.cell(row)}
+                                        </td>
+                                    ))}
+                                    {rowActions && rowActions.length > 0 && (
+                                        <td className="px-4 py-3 text-center">
+                                            <div className="inline-flex items-center justify-center gap-2">
+                                                {rowActions.map((act, idx) => (
+                                                    <button
+                                                        key={idx}
+                                                        type="button"
+                                                        onClick={() => act.onClick(row)}
+                                                        className={getCrudActionButtonClass(act.label, act.tone)}
+                                                    >
+                                                        {act.label}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </td>
+                                    )}
+                                </tr>
+                            ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            )}
+
+            {searchFields && (
+                <p className="text-xs text-muted">
+                    {filtered.length} {filtered.length === 1 ? "result" : "results"}
+                </p>
+            )}
+        </div>
+    );
 }

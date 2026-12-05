@@ -1,31 +1,42 @@
-import type { ButtonHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
 
-type Variant = "primary" | "secondary" | "danger" | "ghost";
-
-const variants: Record<Variant, string> = {
-  primary: "bg-brand text-white hover:bg-brand-dark",
-  secondary: "border border-line bg-white text-ink hover:bg-field",
-  danger: "bg-danger text-white hover:bg-danger/90",
-  ghost: "text-muted hover:bg-field hover:text-ink",
-};
-
-const sizes = {
-  md: "px-4 py-2 text-sm",
-  sm: "px-2.5 py-1 text-xs",
-};
+interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+    variant?: "primary" | "secondary" | "ghost" | "danger";
+    size?: "sm" | "md";
+    children: ReactNode;
+}
 
 export function Button({
-  variant = "primary",
-  size = "md",
-  className = "",
-  type = "button",
-  ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: keyof typeof sizes }) {
-  return (
-    <button
-      type={type}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60 ${variants[variant]} ${sizes[size]} ${className}`}
-      {...props}
-    />
-  );
+                           variant = "primary",
+                           size = "md",
+                           className = "",
+                           children,
+                           ...props
+                       }: ButtonProps) {
+    const sizeClass = size === "sm" ? "px-3 py-1.5 text-xs" : "px-4 py-2.5 text-sm";
+
+    const labelText = typeof children === "string" ? children.trim().toLowerCase() : "";
+    const isAddAction =
+        labelText.startsWith("new ") || labelText.startsWith("add ") || labelText.startsWith("create ");
+    const isDeleteAction =
+        variant === "danger" || labelText.includes("delete") || labelText.includes("remove");
+
+    const variantClass = isDeleteAction
+        ? "border border-rose-300 bg-rose-100 font-medium text-rose-800 hover:bg-rose-200 disabled:opacity-50"
+        : isAddAction
+            ? "border border-emerald-300 bg-emerald-50 font-medium text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+            : variant === "secondary"
+                ? "border border-(--line) bg-white font-medium text-ink hover:bg-field disabled:opacity-50"
+                : variant === "ghost"
+                    ? "bg-transparent font-medium text-ink hover:bg-field disabled:opacity-50"
+                    : "border border-slate-300 bg-slate-100 font-medium text-slate-800 hover:bg-slate-200 disabled:opacity-50";
+
+    return (
+        <button
+            {...props}
+            className={`inline-flex cursor-pointer items-center justify-center rounded-xl transition-colors duration-150 ${sizeClass} ${variantClass} ${className}`}
+        >
+            {children}
+        </button>
+    );
 }

@@ -1,6 +1,6 @@
 import type { Role } from "@/api/auth";
 import type { CurrentUser } from "@/auth/AuthContext";
-import { homePathFor, paths } from "./paths";
+import { paths } from "./paths";
 
 export interface NavItem {
   label: string;
@@ -16,14 +16,18 @@ export function navigationFor(user: CurrentUser): NavItem[] {
         { label: "Employees", to: paths.employees },
         { label: "Customers", to: paths.customers },
         { label: "Items", to: paths.items },
+        { label: "History", to: paths.adminHistory },
       ];
     case "EMPLOYEE":
       return [
-        { label: "My cafeteria", to: homePathFor(user) },
+        { label: "My cafeteria", to: paths.cafeterias },
+        ...(user.cafeteriaId != null ? [{ label: "Menu", to: paths.cafeteriaMenu(user.cafeteriaId) }] : []),
+        { label: "History", to: paths.adminHistory },
       ];
     case "CUSTOMER":
       return [
         { label: "Cafeterias", to: paths.cafeterias },
+        { label: "History", to: paths.customerHistory },
       ];
   }
 }

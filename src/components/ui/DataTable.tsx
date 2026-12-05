@@ -1,55 +1,100 @@
 import type { ReactNode } from "react";
 
-export interface Column<T> {
-  header: string;
-  cell: (row: T) => ReactNode;
-  className?: string;
+export interface TableColumn<T> {
+    header: string;
+    cell: (row: T) => ReactNode;
+    className?: string;
+    headerClassName?: string;
 }
 
-/**
- * Plain table. Every table starts with a "#ID" column showing `rowId`, the
- * record's identifier from the backend, which also serves as the React key.
- * Empty-state handling is left to the caller (it differs for "no data" vs "no matches").
- */
-export function DataTable<T>({
-  rows,
-  columns,
-  rowId,
-}: {
-  rows: readonly T[];
-  columns: readonly Column<T>[];
-  /** The backend identifier of the record (never an array index). */
-  rowId: (row: T) => number;
-}) {
-  const allColumns: readonly Column<T>[] = [
-    { header: "#ID", cell: (row) => rowId(row), className: "w-16 text-muted tabular-nums" },
-    ...columns,
-  ];
+export interface TableRowAction<T> {
+    label: string;
+    onClick: (row: T) => void;
+    tone?: "default" | "danger";
+    hidden?: (row: T) => boolean;
+}
 
-  return (
-    <div className="overflow-x-auto rounded-xl border border-line bg-white">
-      <table className="w-full text-left text-sm">
-        <thead className="border-b border-line bg-field text-xs uppercase tracking-wide text-muted">
-          <tr>
-            {allColumns.map((column) => (
-              <th key={column.header} scope="col" className={`px-4 py-3 font-medium ${column.className ?? ""}`}>
-                {column.header}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-line">
-          {rows.map((row) => (
-            <tr key={rowId(row)} className="hover:bg-field/60">
-              {allColumns.map((column) => (
-                <td key={column.header} className={`px-4 py-3 ${column.className ?? ""}`}>
-                  {column.cell(row)}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
+export type Column<T> = TableColumn<T>;
+
+export function getCrudActionButtonClass(label: string, tone?: TableRowAction<unknown>["tone"]): string {
+    const normalized = label.trim().toLowerCase();
+    if (normalized.includes("delete") || normalized.includes("remove") || tone === "danger") {
+        return "inline-flex cursor-pointer items-center justify-center rounded-lg border border-rose-300 bg-rose-100 px-3 py-1 text-xs font-semibold text-rose-800 transition-colors hover:bg-rose-200";
+    }
+    if (normalized.includes("edit") || normalized.includes("update")) {
+        return "inline-flex cursor-pointer items-center justify-center rounded-lg border border-orange-300 bg-orange-100 px-3 py-1 text-xs font-semibold text-orange-800 transition-colors hover:bg-orange-200";
+    }
+    if (normalized.includes("history")) {
+        return "inline-flex cursor-pointer items-center justify-center rounded-lg border border-sky-300 bg-sky-100 px-3 py-1 text-xs font-semibold text-sky-800 transition-colors hover:bg-sky-200";
+    }
+    return "inline-flex cursor-pointer items-center justify-center rounded-lg border border-slate-300 bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-200";
+}
+
+export function DataTable<T>({
+                                 rows,
+                                 columns,
+                                 rowId,
+                                 rowActions,
+                                 empty,
+                             }: {
+    rows: T[];
+    columns: TableColumn<T>[];
+    rowId: (row: T) => string | number;
+    rowActions?: TableRowAction<T>[];
+    empty?: ReactNode;
+}) {
+    if (rows.length === 0 && empty) {
+        return <>{empty}</>;
+    }
+
+    return (
+        <div className="overflow-hidden rounded-2xl border border-line bg-white shadow-xs">
+            <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-sm">
+                    <thead>
+                    <tr className="border-b border-line bg-field text-xs font-semibold tracking-wider text-muted uppercase">
+                        {columns.map((col, idx) => (
+                            <th key={idx} className={`px-4 py-3 ${col.headerClassName ?? ""}`}>
+                                {col.header}
+                            </th>
+                        ))}
+                        {rowActions && rowActions.length > 0 && (
+                            <th className="px-4 py-3 text-center">ACTIONS</th>
+                        )}
+                    </tr>
+                    </thead>
+                    <tbody className="divide-y divide-line">
+                    {rows.map((row) => {
+                        const visibleActions = rowActions?.filter((act) => (act.hidden ? !act.hidden(row) : true)) ?? [];
+                        return (
+                            <tr key={rowId(row)} className="transition-colors hover:bg-field/60">
+                                {columns.map((col, idx) => (
+                                    <td key={idx} className={`px-4 py-3 text-ink ${col.className ?? ""}`}>
+                                        {col.cell(row)}
+                                    </td>
+                                ))}
+                                {rowActions && rowActions.length > 0 && (
+                                    <td className="px-4 py-3 text-center">
+                                        <div className="inline-flex items-center justify-center gap-2">
+                                            {visibleActions.map((act, idx) => (
+                                                <button
+                                                    key={idx}
+                                                    type="button"
+                                                    onClick={() => act.onClick(row)}
+                                                    className={getCrudActionButtonClass(act.label, act.tone)}
+                                                >
+                                                    {act.label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </td>
+                                )}
+                            </tr>
+                        );
+                    })}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    );
 }
