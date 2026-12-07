@@ -13,6 +13,8 @@ export const paths = {
   customers: "/customers",
   adminHistory: "/history",
   customerHistory: "/my-history",
+  /** EMPLOYEE: stock of the employee's own cafeteria. */
+  inventory: "/inventory",
   cafeteriaMenu: (cafeteriaId: number) => `/cafeterias/${cafeteriaId}/menu`,
   /** A record's details open as a dialog on its list page (?view=<id>). */
   cafeteria: (id: number) => `/cafeterias?view=${id}`,

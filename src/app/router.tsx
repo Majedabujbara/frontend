@@ -12,6 +12,7 @@ import { LoginPage } from "@/pages/auth/LoginPage";
 import { RegisterPage } from "@/pages/auth/RegisterPage";
 import { CafeteriaMenuPage } from "@/pages/customer/CafeteriaMenuPage";
 import { CustomerHistoryPage } from "@/pages/customer/CustomerHistoryPage";
+import { InventoryPage } from "@/pages/employee/InventoryPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 import { ProfilePage } from "@/pages/ProfilePage";
 import { paths } from "./paths";
@@ -49,6 +50,12 @@ export const router = createBrowserRouter([
           {
             element: <RequireRole roles={["ADMIN", "EMPLOYEE"]} />,
             children: [{ path: paths.adminHistory, element: <AdminHistoryPage /> }],
+          },
+
+          // EMPLOYEE only
+          {
+            element: <RequireRole roles={["EMPLOYEE"]} />,
+            children: [{ path: paths.inventory, element: <InventoryPage /> }],
           },
 
           // ADMIN only
