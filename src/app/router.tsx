@@ -12,6 +12,8 @@ import { LoginPage } from "@/pages/auth/LoginPage";
 import { RegisterPage } from "@/pages/auth/RegisterPage";
 import { CafeteriaMenuPage } from "@/pages/customer/CafeteriaMenuPage";
 import { CustomerHistoryPage } from "@/pages/customer/CustomerHistoryPage";
+import { EmployeeInventoryPage } from "@/pages/employee/EmployeeInventoryPage";
+import { EmployeeStockHistoryPage } from "@/pages/employee/EmployeeStockHistoryPage";
 import { InventoryPage } from "@/pages/employee/InventoryPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 import { ProfilePage } from "@/pages/ProfilePage";
@@ -41,6 +43,15 @@ export const router = createBrowserRouter([
           { path: paths.profile, element: <ProfilePage /> },
           { path: paths.cafeterias, element: <CafeteriaPage /> },
           { path: paths.cafeteriaMenu(":cafeteriaId" as unknown as number), element: <CafeteriaMenuPage /> },
+
+          // EMPLOYEE inventory & stock history
+          {
+            element: <RequireRole roles={["EMPLOYEE"]} />,
+            children: [
+              { path: paths.employeeInventory, element: <EmployeeInventoryPage /> },
+              { path: paths.employeeStockHistory, element: <EmployeeStockHistoryPage /> },
+            ],
+          },
 
           // CUSTOMER & EMPLOYEE/ADMIN history routes
           {

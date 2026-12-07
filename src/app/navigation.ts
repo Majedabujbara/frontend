@@ -20,6 +20,8 @@ export function navigationFor(user: CurrentUser): NavItem[] {
       ];
     case "EMPLOYEE":
       return [
+        { label: "Inventory", to: paths.employeeInventory },
+        { label: "Stock History", to: paths.employeeStockHistory },
         { label: "My cafeteria", to: paths.cafeterias },
         ...(user.cafeteriaId != null
           ? [
