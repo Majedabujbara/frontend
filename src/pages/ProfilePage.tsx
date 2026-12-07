@@ -51,9 +51,9 @@ export function ProfilePage() {
                 role="dialog"
                 aria-modal="true"
                 aria-label="Change password"
-                className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]"
+                className="fixed inset-0 z-50 flex items-center justify-center p-4 transition-opacity duration-200"
             >
-              <div className="w-full max-w-lg rounded-2xl border border-(--line) bg-white p-6 shadow-xl">
+              <div className="w-full max-w-lg rounded-2xl border-2 border-sky-200 bg-sky-50/95 p-6 shadow-xl transition-all duration-200">
                 <PasswordForm onClose={() => setPasswordOpen(false)} />
               </div>
             </div>
@@ -146,9 +146,13 @@ function ProfileForm({ onOpenPassword }: { onOpenPassword: () => void }) {
             <Button type="submit" disabled={save.pending || unchanged}>
               {save.pending ? "Saving…" : "Save changes"}
             </Button>
-            <Button type="button" variant="secondary" onClick={onOpenPassword}>
+            <button
+                type="button"
+                onClick={onOpenPassword}
+                className="cursor-pointer rounded-xl border border-sky-300 bg-sky-50 px-4 py-2 text-sm font-semibold text-sky-800 transition-colors hover:bg-sky-100"
+            >
               Change password
-            </Button>
+            </button>
           </div>
         </form>
       </Card>
@@ -195,22 +199,22 @@ function PasswordForm({ onClose }: { onClose: () => void }) {
 
   return (
       <div>
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex items-start justify-between gap-4 border-b border-sky-200 pb-4">
           <div>
-            <h2 className="text-base font-semibold text-ink">Change password</h2>
-            <p className="mt-1 text-sm text-muted">The new password must differ from the current one.</p>
+            <h2 className="text-lg font-bold text-sky-950">Change password</h2>
+            <p className="mt-1 text-sm text-sky-800/80">The new password must differ from the current one.</p>
           </div>
           <button
               type="button"
               onClick={onClose}
-              className="rounded-lg px-2 py-1 text-sm text-muted transition-colors hover:bg-field hover:text-ink"
+              className="cursor-pointer rounded-lg border border-sky-200 bg-white px-2.5 py-1 text-base font-bold text-sky-900 transition-colors hover:bg-sky-100"
               aria-label="Close modal"
           >
             ✕
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4">
+        <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-4">
           {save.error != null && <Alert>{errorMessage(save.error)}</Alert>}
           <TextField
               label="Current password"
@@ -238,13 +242,22 @@ function PasswordForm({ onClose }: { onClose: () => void }) {
               required
               error={errors.confirmPassword}
           />
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <Button type="button" variant="secondary" onClick={onClose} disabled={save.pending}>
+          <div className="mt-2 flex items-center justify-end gap-2 border-t border-sky-200 pt-4">
+            <button
+                type="button"
+                onClick={onClose}
+                disabled={save.pending}
+                className="cursor-pointer rounded-xl border border-sky-300 bg-white px-4 py-2 text-sm font-semibold text-sky-900 transition-colors hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50"
+            >
               Cancel
-            </Button>
-            <Button type="submit" disabled={save.pending}>
-              {save.pending ? "Changing…" : "Change password"}
-            </Button>
+            </button>
+            <button
+                type="submit"
+                disabled={save.pending}
+                className="cursor-pointer rounded-xl bg-sky-700 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {save.pending ? "Saving…" : "Save changes"}
+            </button>
           </div>
         </form>
       </div>

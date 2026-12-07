@@ -11,16 +11,16 @@ import type { FormField } from "./resource";
  * passwords) before `onSubmit`; backend field errors appear under each field.
  */
 export function ResourceFormDialog<V extends Record<string, string>, R>({
-  title,
-  submitLabel,
-  fields,
-  initialValues,
-  onSubmit,
-  onSaved,
-  onClose,
-  notice,
-  submitDisabled = false,
-}: {
+                                                                          title,
+                                                                          submitLabel,
+                                                                          fields,
+                                                                          initialValues,
+                                                                          onSubmit,
+                                                                          onSaved,
+                                                                          onClose,
+                                                                          notice,
+                                                                          submitDisabled = false,
+                                                                        }: {
   title: string;
   submitLabel: string;
   fields: readonly FormField<V>[];
@@ -28,7 +28,6 @@ export function ResourceFormDialog<V extends Record<string, string>, R>({
   onSubmit: (values: V) => Promise<R>;
   onSaved: (result: R) => void;
   onClose: () => void;
-  /** Shown above the fields, e.g. why the form can't be submitted yet. */
   notice?: ReactNode;
   submitDisabled?: boolean;
 }) {
@@ -37,38 +36,42 @@ export function ResourceFormDialog<V extends Record<string, string>, R>({
   const errors = fieldErrors(save.error);
 
   return (
-    <FormDialog
-      title={title}
-      submitLabel={submitLabel}
-      pending={save.pending}
-      error={save.error}
-      submitDisabled={submitDisabled}
-      onClose={onClose}
-      onSubmit={() => save.run().then(onSaved, () => undefined)}
-    >
-      {notice}
-      {fields.map(({ name, type = "text", options = [], ...constraints }) =>
-        type === "select" ? (
-          <SelectField
-            key={name}
-            {...bind(name)}
-            label={constraints.label}
-            hint={constraints.hint}
-            required={constraints.required}
-            error={errors[name]}
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 transition-opacity duration-200">
+        <div className="w-full max-w-lg rounded-2xl border border-(--line) bg-white shadow-xl transition-all duration-200">
+          <FormDialog
+              title={title}
+              submitLabel={submitLabel}
+              pending={save.pending}
+              error={save.error}
+              submitDisabled={submitDisabled}
+              onClose={onClose}
+              onSubmit={() => save.run().then(onSaved, () => undefined)}
           >
-            <option value="">Select…</option>
-            {options.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </SelectField>
-        ) : (
-          <TextField key={name} type={type} {...bind(name)} {...constraints} error={errors[name]} />
-        ),
-      )}
-    </FormDialog>
+            {notice}
+            {fields.map(({ name, type = "text", options = [], ...constraints }) =>
+                type === "select" ? (
+                    <SelectField
+                        key={name}
+                        {...bind(name)}
+                        label={constraints.label}
+                        hint={constraints.hint}
+                        required={constraints.required}
+                        error={errors[name]}
+                    >
+                      <option value="">Select…</option>
+                      {options.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                      ))}
+                    </SelectField>
+                ) : (
+                    <TextField key={name} type={type} {...bind(name)} {...constraints} error={errors[name]} />
+                ),
+            )}
+          </FormDialog>
+        </div>
+      </div>
   );
 }
 

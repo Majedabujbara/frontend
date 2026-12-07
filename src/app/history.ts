@@ -139,7 +139,10 @@ export const historyStore = {
         const normalizedEmail = employeeEmail.trim().toLowerCase();
         const current = sanitizeEmployeeEntries(readList<EmployeeCafeteriaHistoryEntry>(STORAGE_KEYS.employee));
         const updated = current.map((item) =>
-            item.employeeId === employeeId || item.employeeEmail.trim().toLowerCase() === normalizedEmail
+            item.employeeId === employeeId ||
+            (Boolean(item.employeeEmail) &&
+                Boolean(normalizedEmail) &&
+                item.employeeEmail.trim().toLowerCase() === normalizedEmail)
                 ? { ...item, employeeName: newName }
                 : item,
         );
@@ -152,13 +155,20 @@ export const historyStore = {
         newCafeteriaId: number,
         newCafeteriaName: string,
         employeeName: string,
+        employeeEmail?: string,
     ): void {
         const current = sanitizeEmployeeEntries(readList<EmployeeCafeteriaHistoryEntry>(STORAGE_KEYS.employee));
+        const existingEmail =
+            employeeEmail ??
+            current.find((i) => i.employeeId === employeeId)?.employeeEmail ??
+            "";
+
         const updated = current.map((item) =>
             item.employeeId === employeeId
                 ? {
                     ...item,
                     employeeName,
+                    employeeEmail: item.employeeEmail || existingEmail,
                     cafeteriaId: newCafeteriaId,
                     cafeteriaName: newCafeteriaName,
                 }
@@ -170,7 +180,7 @@ export const historyStore = {
             timestamp: new Date().toISOString(),
             employeeId,
             employeeName,
-            employeeEmail: current.find((i) => i.employeeId === employeeId)?.employeeEmail ?? "",
+            employeeEmail: existingEmail,
             employeeOutOfWork: false,
             cafeteriaId: newCafeteriaId,
             cafeteriaName: newCafeteriaName,
@@ -181,22 +191,27 @@ export const historyStore = {
         writeList(STORAGE_KEYS.employee, [transferNote, ...updated]);
     },
 
-    /** Marks deleted employee as out of work without deleting their history. */
-    markEmployeeOutOfWork(employeeId: number, employeeName?: string): void {
+    /** Marks soft-deleted employee as out of work while keeping all their historical records intact. */
+    markEmployeeOutOfWork(employeeId: number, employeeName?: string, employeeEmail?: string): void {
+        const normalizedEmail = employeeEmail?.trim().toLowerCase() ?? "";
         const current = sanitizeEmployeeEntries(readList<EmployeeCafeteriaHistoryEntry>(STORAGE_KEYS.employee));
-        const updated = current.map((item) =>
-            item.employeeId === employeeId
-                ? {
-                    ...item,
-                    employeeName: employeeName ?? item.employeeName,
-                    employeeOutOfWork: true,
-                }
-                : item,
-        );
+        const updated = current.map((item) => {
+            const sameEmployee =
+                item.employeeId === employeeId ||
+                (Boolean(normalizedEmail) &&
+                    Boolean(item.employeeEmail) &&
+                    item.employeeEmail.trim().toLowerCase() === normalizedEmail);
+            if (!sameEmployee) return item;
+            return {
+                ...item,
+                employeeName: employeeName ?? item.employeeName,
+                employeeOutOfWork: true,
+            };
+        });
         writeList(STORAGE_KEYS.employee, updated);
     },
 
-    /** Marks employees of a cafeteria as out of work while keeping cafeteria history intact. */
+    /** Marks employees of a soft-deleted cafeteria as out of work while keeping cafeteria history intact. */
     markCafeteriaEmployeesOutOfWork(cafeteriaId: number): void {
         const current = sanitizeEmployeeEntries(readList<EmployeeCafeteriaHistoryEntry>(STORAGE_KEYS.employee));
         const updated = current.map((item) =>

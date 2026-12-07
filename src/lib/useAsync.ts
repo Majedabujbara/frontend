@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState, type DependencyList } from "react";
 
 export type AsyncState<T> =
-  | { status: "loading" }
-  | { status: "error"; error: unknown }
-  | { status: "success"; data: T };
+    | { status: "loading" }
+    | { status: "error"; error: unknown }
+    | { status: "success"; data: T };
 
 /**
  * Runs `load` on mount and whenever `deps` change, aborting the previous run.
@@ -14,8 +14,8 @@ export type AsyncState<T> =
  *   current data until the fresh result arrives, so views don't flash a spinner.
  */
 export function useAsync<T>(
-  load: (signal: AbortSignal) => Promise<T>,
-  deps: DependencyList,
+    load: (signal: AbortSignal) => Promise<T>,
+    deps: DependencyList,
 ): AsyncState<T> & { reload: () => void } {
   const [result, setResult] = useState<{ deps: DependencyList; state: AsyncState<T> }>({
     deps,
@@ -27,8 +27,8 @@ export function useAsync<T>(
     const controller = new AbortController();
     const settle = (state: AsyncState<T>) => !controller.signal.aborted && setResult({ deps, state });
     load(controller.signal).then(
-      (data) => settle({ status: "success", data }),
-      (error: unknown) => settle({ status: "error", error }),
+        (data) => settle({ status: "success", data }),
+        (error: unknown) => settle({ status: "error", error }),
     );
     return () => controller.abort();
     // `load` is intentionally excluded: callers declare its inputs via `deps`.

@@ -10,7 +10,7 @@ import { request } from "./http";
 export interface Item {
   itemId: number;
   name: string;
-  /** BigDecimal on the backend (scale 2), serialised as a JSON number. */
+  /** BigDecimal on the backend (scale 2), serialized as a JSON number. */
   price: number;
   /** Always true: inactive items are never returned. */
   active: boolean;

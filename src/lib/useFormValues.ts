@@ -10,7 +10,8 @@ export function useFormValues<T extends Record<string, string>>(initial: T) {
     return {
       name: field,
       value: values[field],
-      onChange: (event: ChangeEvent<FieldElement>) => setValues((current) => ({ ...current, [field]: event.target.value })),
+      onChange: (event: ChangeEvent<FieldElement>) =>
+          setValues((current) => ({ ...current, [field]: event.target.value })),
     };
   }
 

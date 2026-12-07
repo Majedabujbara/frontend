@@ -47,27 +47,27 @@ export const adminApi = {
   employees: {
     list: (signal?: AbortSignal) => request<Employee[]>("/api/admin/employees", { signal }),
     get: (id: number, signal?: AbortSignal) =>
-      request<Employee>(`/api/admin/employees/${id}`, { signal }),
+        request<Employee>(`/api/admin/employees/${id}`, { signal }),
     create: (body: CreateEmployeeRequest) =>
-      request<Employee>("/api/admin/employees", { method: "POST", body }),
+        request<Employee>("/api/admin/employees", { method: "POST", body }),
     update: (id: number, body: UpdateEmployeeRequest) =>
-      request<Employee>(`/api/admin/employees/${id}`, { method: "PUT", body }),
+        request<Employee>(`/api/admin/employees/${id}`, { method: "PUT", body }),
     assignCafeteria: (id: number, cafeteriaId: number) =>
-      request<Employee>(`/api/admin/employees/${id}/cafeteria`, {
-        method: "PUT",
-        body: { cafeteriaId },
-      }),
+        request<Employee>(`/api/admin/employees/${id}/cafeteria`, {
+          method: "PUT",
+          body: { cafeteriaId },
+        }),
     remove: (id: number) => request<void>(`/api/admin/employees/${id}`, { method: "DELETE" }),
   },
 
   customers: {
     list: (signal?: AbortSignal) => request<Customer[]>("/api/admin/customers", { signal }),
     get: (id: number, signal?: AbortSignal) =>
-      request<Customer>(`/api/admin/customers/${id}`, { signal }),
+        request<Customer>(`/api/admin/customers/${id}`, { signal }),
     create: (body: CreateCustomerRequest) =>
-      request<Customer>("/api/admin/customers", { method: "POST", body }),
+        request<Customer>("/api/admin/customers", { method: "POST", body }),
     update: (id: number, body: UpdateCustomerRequest) =>
-      request<Customer>(`/api/admin/customers/${id}`, { method: "PUT", body }),
+        request<Customer>(`/api/admin/customers/${id}`, { method: "PUT", body }),
     remove: (id: number) => request<void>(`/api/admin/customers/${id}`, { method: "DELETE" }),
   },
 };

@@ -3,7 +3,7 @@
  * ResourceFormDialog, ResourceDetailsDialog). Pages describe their entity with
  * these types; the components render it.
  */
-import type { ReactNode } from "react";
+import type { HTMLAttributes, ReactNode } from "react";
 import { ApiError } from "@/api/http";
 import type { AsyncState } from "@/lib/useAsync";
 
@@ -48,6 +48,8 @@ export interface FormField<V> {
   min?: number;
   max?: number;
   step?: number;
+  inputMode?: HTMLAttributes<HTMLInputElement>["inputMode"];
+  "data-price"?: string;
   placeholder?: string;
   hint?: string;
   autoComplete?: string;
@@ -63,12 +65,12 @@ export interface DetailItem {
  * (customers and employees: the list holds every field the backend returns).
  */
 export function pickFromList<T>(
-  list: AsyncState<T[]>,
-  matches: (row: T) => boolean,
+    list: AsyncState<T[]>,
+    matches: (row: T) => boolean,
 ): AsyncState<T> {
   if (list.status !== "success") return list;
   const found = list.data.find(matches);
   return found
-    ? { status: "success", data: found }
-    : { status: "error", error: new ApiError(404, "This record does not exist or was deleted.") };
+      ? { status: "success", data: found }
+      : { status: "error", error: new ApiError(404, "This record does not exist or was deleted.") };
 }

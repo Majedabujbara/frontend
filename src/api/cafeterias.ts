@@ -1,15 +1,5 @@
-/**
- * Backend: cafeteria/CafeteriaController — /api/cafeterias
- *
- * Reads are open to every signed-in role, but an EMPLOYEE only ever sees
- * their assigned cafeteria (other ids return 403). Writes are ADMIN only.
- * Deleting a cafeteria also soft-deletes its employees.
- *
- * /api/admin/cafeterias exposes the same reads/delete and is intentionally not mirrored.
- */
 import { request } from "./http";
 
-/** The JPA entity is serialised directly. Dates are ISO-8601 LocalDateTime (no zone). */
 export interface Cafeteria {
   cafeteriaId: number;
   name: string;
@@ -34,21 +24,57 @@ export interface CafeteriaDetail {
   employees: CafeteriaEmployee[];
 }
 
-/** Same shape for create and update. */
 export interface CafeteriaRequest {
   name: string;
   phone: string;
 }
 
-export const cafeteriasApi = {
-  list: (signal?: AbortSignal) => request<Cafeteria[]>("/api/cafeterias", { signal }),
-  get: (id: number, signal?: AbortSignal) =>
-    request<CafeteriaDetail>(`/api/cafeterias/${id}`, { signal }),
+export interface CafeteriaMenuItem {
+  itemId?: number;
+  id?: number;
+  name: string;
+  price: number;
+  quantity?: number;
+  available?: boolean;
+}
 
-  // ADMIN only
+export interface CustomerMenuResponse {
+  cafeteriaId?: number;
+  cafeteriaName?: string;
+  items?: CafeteriaMenuItem[];
+}
+
+export const cafeteriasApi = {
+  list: (signal?: AbortSignal) =>
+      request<Cafeteria[]>("/api/admin/cafeterias", { signal }),
+
+  get: (id: number, signal?: AbortSignal) =>
+      request<CafeteriaDetail>(`/api/admin/cafeterias/${id}`, { signal }),
+
+  customerList: (signal?: AbortSignal) =>
+      request<Cafeteria[]>("/api/customer/cafeterias", { signal }),
+
+  customerMenu: async (
+      cafeteriaId: number,
+      signal?: AbortSignal,
+  ): Promise<CafeteriaMenuItem[]> => {
+    const res = await request<CustomerMenuResponse | CafeteriaMenuItem[]>(
+        `/api/customer/cafeterias/${cafeteriaId}/menu`,
+        { signal },
+    );
+    if (Array.isArray(res)) return res;
+    return Array.isArray(res?.items) ? res.items : [];
+  },
+
+  myCafeteria: (signal?: AbortSignal) =>
+      request<CafeteriaDetail>("/api/employee/cafeteria", { signal }),
+
   create: (body: CafeteriaRequest) =>
-    request<Cafeteria>("/api/cafeterias", { method: "POST", body }),
+      request<Cafeteria>("/api/admin/cafeterias", { method: "POST", body }),
+
   update: (id: number, body: CafeteriaRequest) =>
-    request<Cafeteria>(`/api/cafeterias/${id}`, { method: "PUT", body }),
-  remove: (id: number) => request<void>(`/api/cafeterias/${id}`, { method: "DELETE" }),
+      request<Cafeteria>(`/api/admin/cafeterias/${id}`, { method: "PUT", body }),
+
+  remove: (id: number) =>
+      request<void>(`/api/admin/cafeterias/${id}`, { method: "DELETE" }),
 };

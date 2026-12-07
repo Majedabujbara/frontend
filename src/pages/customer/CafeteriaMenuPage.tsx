@@ -1,156 +1,213 @@
-import { useNavigate, useParams } from "react-router-dom";
-import { paths } from "@/app/paths";
-import { cafeteriasApi, type CafeteriaDetail } from "@/api/cafeterias";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import {
+    cafeteriasApi,
+    type Cafeteria,
+    type CafeteriaDetail,
+    type CafeteriaMenuItem,
+} from "@/api/cafeterias";
+import { inventoryApi } from "@/api/inventory";
+import { itemsApi } from "@/api/items";
 import { useCurrentUser } from "@/auth/AuthContext";
-import { AsyncView } from "@/components/ui/AsyncView";
+import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { formatDate } from "@/lib/format";
+import { Spinner } from "@/components/ui/Spinner";
+import { errorMessage } from "@/lib/errors";
+import { formatDate, formatPrice } from "@/lib/format";
 import { parseRouteId } from "@/lib/parseRouteId";
-import { useAsync } from "@/lib/useAsync";
-
-interface MenuItemRecord {
-    id?: number | string;
-    name?: string;
-    description?: string;
-    price?: number | string;
-    available?: boolean;
-    isAvailable?: boolean;
-}
-
-function extractMenuItems(detail: CafeteriaDetail): MenuItemRecord[] {
-    const raw = detail as unknown as Record<string, unknown>;
-    const list = raw.menuItems ?? raw.items;
-    return Array.isArray(list) ? (list as MenuItemRecord[]) : [];
-}
 
 export function CafeteriaMenuPage() {
-    const user = useCurrentUser();
-    const isEmployee = user.role === "EMPLOYEE";
+    const params = useParams<{ id?: string; cafeteriaId?: string }>();
     const navigate = useNavigate();
-    const { id, cafeteriaId } = useParams<{ id?: string; cafeteriaId?: string }>();
-    const rawId = id ?? cafeteriaId;
+    const user = useCurrentUser();
+    const cafeteriaId = parseRouteId(params.id ?? params.cafeteriaId);
 
-    const detailState = useAsync<CafeteriaDetail>(
-        async (signal) => {
-            const parsedId = parseRouteId(rawId);
-            return cafeteriasApi.get(parsedId, signal);
-        },
-        [rawId],
-    );
+    const [cafeteria, setCafeteria] = useState<Cafeteria | CafeteriaDetail | null>(null);
+    const [menuItems, setMenuItems] = useState<CafeteriaMenuItem[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<unknown>(null);
+    const [reloadKey, setReloadKey] = useState(0);
+
+    useEffect(() => {
+        if (cafeteriaId == null) {
+            setLoading(false);
+            return;
+        }
+
+        const controller = new AbortController();
+        setLoading(true);
+        setError(null);
+
+        async function load() {
+            try {
+                if (user.role === "ADMIN") {
+                    const detail = await cafeteriasApi.get(cafeteriaId!, controller.signal);
+                    if (controller.signal.aborted) return;
+                    setCafeteria(detail);
+
+                    const catalogItems = await itemsApi.list(controller.signal).catch(() => []);
+                    if (!controller.signal.aborted) {
+                        setMenuItems(
+                            catalogItems.map((item) => ({
+                                itemId: item.itemId,
+                                name: item.name,
+                                price: item.price,
+                                available: item.active,
+                            })),
+                        );
+                    }
+                } else if (user.role === "EMPLOYEE") {
+                    const myCaf = await cafeteriasApi.myCafeteria(controller.signal);
+                    if (controller.signal.aborted) return;
+                    setCafeteria(myCaf);
+
+                    const stockList = await inventoryApi.list(controller.signal).catch(() => []);
+                    if (!controller.signal.aborted) {
+                        setMenuItems(
+                            stockList
+                                .filter((s) => s.stockActive && s.quantity > 0)
+                                .map((s) => ({
+                                    itemId: s.itemId,
+                                    name: s.itemName,
+                                    price: s.itemPrice,
+                                    available: true,
+                                })),
+                        );
+                    }
+                } else {
+                    const list = await cafeteriasApi.customerList(controller.signal);
+                    if (controller.signal.aborted) return;
+                    const found = list.find((c) => c.cafeteriaId === cafeteriaId) ?? null;
+                    setCafeteria(found);
+
+                    const items = await cafeteriasApi.customerMenu(cafeteriaId!, controller.signal);
+                    if (!controller.signal.aborted) {
+                        setMenuItems(Array.isArray(items) ? items : []);
+                    }
+                }
+            } catch (err) {
+                if (!controller.signal.aborted) {
+                    setError(err);
+                }
+            } finally {
+                if (!controller.signal.aborted) {
+                    setLoading(false);
+                }
+            }
+        }
+
+        void load();
+        return () => controller.abort();
+    }, [cafeteriaId, user.role, reloadKey]);
+
+    if (cafeteriaId == null) {
+        return (
+            <>
+                <PageHeader title="Cafeteria Details & Menu" />
+                <EmptyState title="Invalid cafeteria">No valid cafeteria ID was provided.</EmptyState>
+            </>
+        );
+    }
 
     return (
         <>
-            <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-                <PageHeader
-                    title="Cafeteria Details & Menu"
-                    description="Cafeteria information and available menu items."
-                />
+            <PageHeader
+                title={cafeteria ? `${cafeteria.name} — Details & Menu` : "Cafeteria Details & Menu"}
+                description="Cafeteria information and menu items."
+                actions={
+                    <div className="flex items-center gap-2">
+                        <Button type="button" variant="secondary" onClick={() => navigate(-1)}>
+                            Rollback
+                        </Button>
+                        <Link
+                            to="/cafeterias"
+                            className="inline-flex items-center justify-center rounded-xl border border-(--line) bg-white px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-field"
+                        >
+                            Cafeterias
+                        </Link>
+                    </div>
+                }
+            />
 
-                {!isEmployee && (
-                    <Button
-                        type="button"
-                        variant="secondary"
-                        onClick={() => navigate(paths.cafeterias)}
-                    >
-                        Rollback
+            {loading ? (
+                <div className="flex items-center gap-2 py-8 text-sm text-muted">
+                    <Spinner />
+                    <span>Loading cafeteria details and menu…</span>
+                </div>
+            ) : error != null ? (
+                <div className="space-y-4">
+                    <Alert>{errorMessage(error)}</Alert>
+                    <Button type="button" variant="secondary" onClick={() => setReloadKey((k) => k + 1)}>
+                        Try again
                     </Button>
-                )}
-            </div>
-
-            <AsyncView state={detailState} onRetry={detailState.reload}>
-                {(cafeteria) => {
-                    const menuItems = extractMenuItems(cafeteria);
-
-                    return (
-                        <div className="space-y-6">
-                            <section className="rounded-2xl border border-(--line) bg-white p-6 shadow-xs">
-                <span className="inline-flex items-center rounded-lg border border-sky-300 bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700">
-                  Cafeteria #{cafeteria.cafeteriaId}
-                </span>
-
-                                <h2 className="mt-3 text-xl font-semibold text-ink">{cafeteria.name}</h2>
-
-                                <div className="mt-5 grid gap-4 border-t border-(--line) pt-4 sm:grid-cols-3">
-                                    <div>
-                                        <p className="text-xs font-semibold tracking-wider text-muted uppercase">Phone</p>
-                                        <p className="mt-1 text-sm font-semibold text-ink">{cafeteria.phone}</p>
-                                    </div>
-
-                                    <div>
-                                        <p className="text-xs font-semibold tracking-wider text-muted uppercase">Created</p>
-                                        <p className="mt-1 text-sm font-semibold text-ink">{formatDate(cafeteria.createdAt)}</p>
-                                    </div>
-
-                                    <div>
-                                        <p className="text-xs font-semibold tracking-wider text-muted uppercase">Menu Items</p>
-                                        <p className="mt-1 text-sm font-semibold text-ink">{menuItems.length}</p>
-                                    </div>
-                                </div>
-                            </section>
-
-                            <section className="rounded-2xl border border-(--line) bg-white p-6 shadow-xs">
-                                <h3 className="text-base font-semibold text-ink">Cafeteria Menu</h3>
-                                <p className="mt-1 text-sm text-muted">
-                                    Items assigned to this cafeteria menu and their current availability.
-                                </p>
-
-                                <div className="mt-5">
-                                    {menuItems.length === 0 ? (
-                                        <EmptyState title="No items in this menu yet">
-                                            Menu items for this cafeteria will appear here once configured.
-                                        </EmptyState>
-                                    ) : (
-                                        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                                            {menuItems.map((item, idx) => {
-                                                const isAvailable =
-                                                    typeof item.available === "boolean"
-                                                        ? item.available
-                                                        : typeof item.isAvailable === "boolean"
-                                                            ? item.isAvailable
-                                                            : true;
-
-                                                return (
-                                                    <div
-                                                        key={item.id ?? idx}
-                                                        className="flex flex-col justify-between rounded-xl border border-(--line) bg-white p-4"
-                                                    >
-                                                        <div>
-                                                            <div className="flex items-start justify-between gap-2">
-                                                                <h4 className="font-semibold text-ink">{item.name ?? `Item #${idx + 1}`}</h4>
-                                                                <span
-                                                                    className={`rounded-lg border px-2.5 py-0.5 text-xs font-semibold ${
-                                                                        isAvailable
-                                                                            ? "border-emerald-300 bg-emerald-50 text-emerald-700"
-                                                                            : "border-rose-300 bg-rose-100 text-rose-800"
-                                                                    }`}
-                                                                >
-                                  {isAvailable ? "Available" : "Unavailable"}
-                                </span>
-                                                            </div>
-
-                                                            {item.description && (
-                                                                <p className="mt-1.5 text-xs text-muted">{item.description}</p>
-                                                            )}
-                                                        </div>
-
-                                                        {item.price !== undefined && (
-                                                            <p className="mt-4 border-t border-(--line) pt-2.5 text-sm font-semibold text-ink">
-                                                                {item.price}
-                                                            </p>
-                                                        )}
-                                                    </div>
-                                                );
-                                            })}
-                                        </div>
-                                    )}
-                                </div>
-                            </section>
+                </div>
+            ) : !cafeteria ? (
+                <EmptyState title="Cafeteria not found">
+                    This cafeteria is unavailable or no longer active.
+                </EmptyState>
+            ) : (
+                <div className="space-y-6">
+                    <section className="rounded-2xl border border-(--line) bg-white p-5 shadow-xs">
+                        <h2 className="text-base font-semibold text-ink">Cafeteria details</h2>
+                        <div className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
+                            <p>
+                                <span className="text-muted">Name: </span>
+                                <strong className="font-medium text-ink">{cafeteria.name}</strong>
+                            </p>
+                            <p>
+                                <span className="text-muted">Phone: </span>
+                                <strong className="font-medium text-ink">{cafeteria.phone}</strong>
+                            </p>
+                            <p>
+                                <span className="text-muted">Since: </span>
+                                <strong className="font-medium text-ink">{formatDate(cafeteria.createdAt)}</strong>
+                            </p>
                         </div>
-                    );
-                }}
-            </AsyncView>
+                    </section>
+
+                    <section className="space-y-3">
+                        <h3 className="text-base font-semibold text-ink">Menu</h3>
+                        {menuItems.length === 0 ? (
+                            <EmptyState title="No menu items">
+                                There are no menu items listed for this cafeteria right now.
+                            </EmptyState>
+                        ) : (
+                            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                                {menuItems.map((item, index) => {
+                                    const key = item.itemId ?? item.id ?? index;
+                                    const isAvailable =
+                                        item.available ?? (typeof item.quantity === "number" ? item.quantity > 0 : true);
+
+                                    return (
+                                        <div
+                                            key={key}
+                                            className="flex flex-col justify-between rounded-2xl border border-(--line) bg-white p-4 shadow-xs"
+                                        >
+                                            <div>
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <h4 className="font-semibold text-ink">{item.name}</h4>
+                                                    <span
+                                                        className={`rounded-lg border px-2 py-0.5 text-xs font-semibold ${
+                                                            isAvailable
+                                                                ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                                                                : "border-rose-300 bg-rose-100 text-rose-800"
+                                                        }`}
+                                                    >
+                            {isAvailable ? "Available" : "Unavailable"}
+                          </span>
+                                                </div>
+                                                <p className="mt-2 text-sm font-medium text-ink">{formatPrice(item.price)}</p>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </section>
+                </div>
+            )}
         </>
     );
 }

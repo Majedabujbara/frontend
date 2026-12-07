@@ -8,30 +8,50 @@ import { fieldErrors } from "@/lib/errors";
 import { formatPrice } from "@/lib/format";
 import { useMutation } from "@/lib/useMutation";
 
-/**
- * Adds an active catalog item to the employee's inventory with an initial quantity.
- * `items` must already exclude products this cafeteria stocks (available-items endpoint).
- */
+const MIN_QUANTITY = 1;
+const MAX_QUANTITY = 10000;
+
 export function AddStockDialog({
-  items,
-  onClose,
-  onAdded,
-  onStale,
-}: {
+                                 items,
+                                 onClose,
+                                 onAdded,
+                                 onStale,
+                               }: {
   items: Item[];
   onClose: () => void;
   onAdded: (record: StockRecord) => void;
-  /** The lists are out of date (someone else added the same product); reload them. */
   onStale: () => void;
 }) {
-  const [itemId, setItemId] = useState("");
-  const [quantity, setQuantity] = useState("");
+  const [catalogItemId, setCatalogItemId] = useState("");
+  const [initialQuantity, setInitialQuantity] = useState("");
   const add = useMutation(inventoryApi.add);
   const errors = fieldErrors(add.error);
 
+  const parsedQty = Number(initialQuantity);
+  const validQty =
+      /^\d+$/.test(initialQuantity) &&
+      Number.isInteger(parsedQty) &&
+      parsedQty >= MIN_QUANTITY &&
+      parsedQty <= MAX_QUANTITY;
+  const canSubmit = catalogItemId !== "" && validQty;
+
+  function handleQuantityChange(raw: string) {
+    const digits = raw.replace(/\D/g, "").slice(0, 5);
+    if (digits === "") {
+      setInitialQuantity("");
+      return;
+    }
+    const num = Number(digits);
+    setInitialQuantity(String(Math.min(num, MAX_QUANTITY)));
+  }
+
   async function handleSubmit() {
+    if (!canSubmit) return;
     try {
-      const record = await add.run({ itemId: Number(itemId), initialQuantity: Number(quantity) });
+      const record = await add.run({
+        catalogItemId: Number(catalogItemId),
+        initialQuantity: parsedQty,
+      });
       onAdded(record);
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) onStale();
@@ -39,45 +59,52 @@ export function AddStockDialog({
   }
 
   return (
-    <FormDialog
-      title="Add product to inventory"
-      submitLabel="Add product"
-      pending={add.pending}
-      error={add.error}
-      onSubmit={() => void handleSubmit()}
-      onClose={onClose}
-    >
-      <SelectField
-        label="Product"
-        hint="Only active products that aren't in your inventory yet."
-        error={errors.itemId}
-        value={itemId}
-        onChange={(event) => setItemId(event.target.value)}
-        required
+      <FormDialog
+          title="Add product to inventory"
+          submitLabel="Add product"
+          pending={add.pending}
+          submitDisabled={!canSubmit}
+          error={add.error}
+          onSubmit={() => void handleSubmit()}
+          onClose={onClose}
       >
-        <option value="" disabled>
-          Choose a product
-        </option>
-        {items.map((item) => (
-          <option key={item.itemId} value={item.itemId}>
-            {item.name} · {formatPrice(item.price)}
+        <SelectField
+            label="Product"
+            hint="Only active products that aren't in your inventory yet."
+            error={errors.catalogItemId ?? errors.itemId}
+            value={catalogItemId}
+            onChange={(event) => setCatalogItemId(event.target.value)}
+            required
+        >
+          <option value="" disabled>
+            Choose a product
           </option>
-        ))}
-      </SelectField>
+          {items.map((item) => (
+              <option key={item.itemId} value={item.itemId}>
+                {item.name} · {formatPrice(item.price)}
+              </option>
+          ))}
+        </SelectField>
 
-      <TextField
-        label="Initial quantity"
-        hint="Whole number, at least 1."
-        error={errors.initialQuantity}
-        type="number"
-        inputMode="numeric"
-        min={1}
-        step={1}
-        value={quantity}
-        onChange={(event) => setQuantity(event.target.value)}
-        placeholder="20"
-        required
-      />
-    </FormDialog>
+        <TextField
+            label="Initial quantity"
+            hint={`Whole number between ${MIN_QUANTITY} and ${MAX_QUANTITY}.`}
+            error={
+                errors.initialQuantity ??
+                (initialQuantity !== "" && !validQty
+                    ? `Quantity must be a whole number from ${MIN_QUANTITY} to ${MAX_QUANTITY}.`
+                    : undefined)
+            }
+            type="number"
+            inputMode="numeric"
+            min={MIN_QUANTITY}
+            max={MAX_QUANTITY}
+            step={1}
+            value={initialQuantity}
+            onChange={(event) => handleQuantityChange(event.target.value)}
+            placeholder="20"
+            required
+        />
+      </FormDialog>
   );
 }

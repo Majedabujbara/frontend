@@ -32,16 +32,23 @@ export function AdminHistoryPage() {
     const user = useCurrentUser();
     const isAdmin = user.role === "ADMIN";
     const isEmployee = user.role === "EMPLOYEE";
-    const [activeTab, setActiveTab] = useState<"admin" | "employee">(isAdmin ? "admin" : "employee");
+    const [activeTab, setActiveTab] = useState<"admin" | "employee">(isAdmin ? "employee" : "employee");
 
     const adminEntries = historyStore.getAdminEntries();
-    const employeeEntries = historyStore.getEmployeeEntries().filter((entry) => {
-        if (!isEmployee) return true;
-        const matchById = entry.employeeId === user.id;
-        const matchByEmail = entry.employeeEmail.toLowerCase() === user.email.toLowerCase();
-        const matchByCafeteria = user.cafeteriaId != null && entry.cafeteriaId === user.cafeteriaId;
-        return matchById || matchByEmail || matchByCafeteria;
-    });
+    const allEmployeeAndCafeteriaEntries = historyStore.getEmployeeEntries();
+
+    const visibleEmployeeEntries = isAdmin
+        ? allEmployeeAndCafeteriaEntries
+        : isEmployee
+            ? allEmployeeAndCafeteriaEntries.filter((entry) => {
+                const sameId = entry.employeeId === user.id;
+                const sameEmail =
+                    Boolean(entry.employeeEmail) &&
+                    Boolean(user.email) &&
+                    entry.employeeEmail.trim().toLowerCase() === user.email.trim().toLowerCase();
+                return sameId || sameEmail;
+            })
+            : [];
 
     return (
         <>
@@ -49,8 +56,8 @@ export function AdminHistoryPage() {
                 title="History"
                 description={
                     isAdmin
-                        ? "Administrative operations, availability status, and per-cafeteria staff history."
-                        : "Cafeteria activity log preserved across transfers and removals."
+                        ? "All staff & cafeteria history and administrative operations, preserved after soft deletion."
+                        : "Your personal activity and stock updates log, preserved after transfers or soft deletion."
                 }
             />
 
@@ -58,17 +65,17 @@ export function AdminHistoryPage() {
                 <div className="mb-5 flex flex-wrap items-center gap-2">
                     <Button
                         type="button"
-                        variant={activeTab === "admin" ? "primary" : "secondary"}
-                        onClick={() => setActiveTab("admin")}
-                    >
-                        Admin actions
-                    </Button>
-                    <Button
-                        type="button"
                         variant={activeTab === "employee" ? "primary" : "secondary"}
                         onClick={() => setActiveTab("employee")}
                     >
-                        Cafeteria &amp; staff history
+                        Staff &amp; cafeteria history ({allEmployeeAndCafeteriaEntries.length})
+                    </Button>
+                    <Button
+                        type="button"
+                        variant={activeTab === "admin" ? "primary" : "secondary"}
+                        onClick={() => setActiveTab("admin")}
+                    >
+                        Admin actions ({adminEntries.length})
                     </Button>
                 </div>
             )}
@@ -99,24 +106,24 @@ export function AdminHistoryPage() {
                                     <tr key={entry.id} className="hover:bg-field/50">
                                         <td className="px-4 py-3 text-muted tabular-nums">{idx + 1}</td>
                                         <td className="px-4 py-3">
-                        <span
-                            className={`inline-flex items-center rounded-lg border px-2.5 py-1 text-xs font-semibold ${actionButtonStyle(entry.action)}`}
-                        >
-                          {entry.action}
-                        </span>
+                                                <span
+                                                    className={`inline-flex items-center rounded-lg border px-2.5 py-1 text-xs font-semibold ${actionButtonStyle(entry.action)}`}
+                                                >
+                                                    {entry.action}
+                                                </span>
                                         </td>
                                         <td className="px-4 py-3 font-medium text-ink">{entry.entity}</td>
                                         <td className="px-4 py-3 text-ink">{entry.targetLabel}</td>
                                         <td className="px-4 py-3">
-                        <span
-                            className={`inline-flex items-center rounded-lg border px-2.5 py-1 text-xs font-semibold ${
-                                isAvailable
-                                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                    : "border-rose-200 bg-rose-50 text-rose-700"
-                            }`}
-                        >
-                          {isAvailable ? "Available" : "Not available"}
-                        </span>
+                                                <span
+                                                    className={`inline-flex items-center rounded-lg border px-2.5 py-1 text-xs font-semibold ${
+                                                        isAvailable
+                                                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                                            : "border-rose-200 bg-rose-50 text-rose-700"
+                                                    }`}
+                                                >
+                                                    {isAvailable ? "Available" : "Not available"}
+                                                </span>
                                         </td>
                                         <td className="px-4 py-3 text-muted">{entry.details}</td>
                                         <td className="px-4 py-3 text-muted">{entry.actorName}</td>
@@ -127,9 +134,13 @@ export function AdminHistoryPage() {
                         </table>
                     </div>
                 )
-            ) : employeeEntries.length === 0 ? (
-                <EmptyState title="No cafeteria history recorded yet">
-                    Cafeteria menu updates, stock adjustments, and staff assignments are logged here.
+            ) : visibleEmployeeEntries.length === 0 ? (
+                <EmptyState
+                    title={isAdmin ? "No staff or cafeteria history recorded yet" : "No history recorded for your account yet"}
+                >
+                    {isAdmin
+                        ? "Stock additions, replenishments, cafeteria assignments, and staff updates appear here."
+                        : "Your menu updates, stock adjustments, and profile actions appear here."}
                 </EmptyState>
             ) : (
                 <div className="overflow-hidden rounded-2xl border border-(--line) bg-white shadow-xs">
@@ -144,17 +155,24 @@ export function AdminHistoryPage() {
                         </tr>
                         </thead>
                         <tbody className="divide-y divide-(--line)">
-                        {employeeEntries.map((entry, idx) => (
+                        {visibleEmployeeEntries.map((entry, idx) => (
                             <tr key={entry.id} className="hover:bg-field/50">
                                 <td className="px-4 py-3 text-muted tabular-nums">{idx + 1}</td>
-                                <td className="px-4 py-3 font-medium text-ink">{entry.employeeName}</td>
+                                <td className="px-4 py-3 font-medium text-ink">
+                                    <span>{entry.employeeName}</span>
+                                    {entry.employeeOutOfWork && (
+                                        <span className="ml-2 inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
+                                                Out of work
+                                            </span>
+                                    )}
+                                </td>
                                 <td className="px-4 py-3 text-ink">{entry.cafeteriaName}</td>
                                 <td className="px-4 py-3">
-                    <span
-                        className={`inline-flex items-center rounded-lg border px-2.5 py-1 text-xs font-semibold ${actionButtonStyle(entry.action)}`}
-                    >
-                      {entry.action}
-                    </span>
+                                        <span
+                                            className={`inline-flex items-center rounded-lg border px-2.5 py-1 text-xs font-semibold ${actionButtonStyle(entry.action)}`}
+                                        >
+                                            {entry.action}
+                                        </span>
                                 </td>
                                 <td className="px-4 py-3 text-muted">{entry.details}</td>
                             </tr>
