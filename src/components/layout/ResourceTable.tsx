@@ -16,6 +16,8 @@ export interface ResourceTableProps<T extends object> {
     searchFields?: (row: T) => Array<string | number | boolean | null | undefined>;
     searchPlaceholder?: string;
     empty: ResourceTableEmpty;
+    /** Shown when the list has rows but none match the search. Defaults to a generic message. */
+    noMatch?: ResourceTableEmpty;
 }
 
 export function ResourceTable<T extends object>({
@@ -26,6 +28,7 @@ export function ResourceTable<T extends object>({
                                                     searchFields,
                                                     searchPlaceholder = "Search…",
                                                     empty,
+                                                    noMatch,
                                                 }: ResourceTableProps<T>) {
     const [query, setQuery] = useState("");
     const trimmed = query.trim().toLowerCase();
@@ -50,7 +53,13 @@ export function ResourceTable<T extends object>({
             )}
 
             {filtered.length === 0 ? (
-                <EmptyState title={empty.title}>{empty.hint}</EmptyState>
+                rows.length > 0 && trimmed ? (
+                    <EmptyState title={noMatch?.title ?? `No results match "${query.trim()}"`}>
+                        {noMatch?.hint ?? "Try a different search."}
+                    </EmptyState>
+                ) : (
+                    <EmptyState title={empty.title}>{empty.hint}</EmptyState>
+                )
             ) : (
                 <div className="overflow-hidden rounded-2xl border border-(--line) bg-white shadow-xs">
                     <div className="overflow-x-auto">

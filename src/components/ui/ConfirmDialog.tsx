@@ -25,6 +25,7 @@ export function ConfirmDialog({
     <Dialog
       title={title}
       onClose={onClose}
+      dismissible={!action.pending}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={action.pending}>

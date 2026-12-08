@@ -53,6 +53,10 @@ export interface FormField<V> {
   placeholder?: string;
   hint?: string;
   autoComplete?: string;
+  /** HTML pattern (whole value must match). Mirror the backend @Pattern regex. */
+  pattern?: string;
+  /** Message the browser shows when `pattern` does not match. */
+  title?: string;
 }
 
 export interface DetailItem {
