@@ -96,6 +96,9 @@ export function TextField({
             }
             event.target.value = clean;
             nextValue = clean;
+        } else if (effectiveMaxLength && nextValue.length > effectiveMaxLength) {
+            nextValue = nextValue.slice(0, effectiveMaxLength);
+            event.target.value = nextValue;
         }
 
         onChange?.(event);

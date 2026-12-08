@@ -3,6 +3,8 @@ import { historyStore } from "@/app/history";
 import { usersApi, type User } from "@/api/users";
 import { useCurrentUser } from "@/auth/AuthContext";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Dialog } from "@/components/ui/Dialog";
+import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { ResourcePage } from "@/components/layout/ResourcePage";
 import type { Column } from "@/components/layout/resource";
@@ -11,6 +13,7 @@ import { useAsync } from "@/lib/useAsync";
 export function CustomerPage() {
     const user = useCurrentUser();
     const toast = useToast();
+    const [viewing, setViewing] = useState<User | null>(null);
     const [deleting, setDeleting] = useState<User | null>(null);
 
     const list = useAsync<User[]>(async (signal) => {
@@ -18,7 +21,7 @@ export function CustomerPage() {
         return allUsers.filter((u) => u.roleName === "CUSTOMER");
     }, []);
 
-    function done(message: string) {
+    function doneDelete(message: string) {
         toast.success(message);
         setDeleting(null);
         list.reload();
@@ -43,11 +46,46 @@ export function CustomerPage() {
                 searchPlaceholder: "Search by name, email or phone",
                 empty: { title: "No customers yet", hint: "Customer accounts will appear once registered." },
                 rowActions: [
-                    { label: "View", onClick: (c: User) => setDeleting(c) },
+                    { label: "View", onClick: (c: User) => setViewing(c) },
                     { label: "Delete", tone: "danger", onClick: (c: User) => setDeleting(c) },
                 ],
             }}
         >
+            {viewing && (
+                <Dialog
+                    title="Customer details"
+                    onClose={() => setViewing(null)}
+                    footer={
+                        <Button type="button" variant="secondary" onClick={() => setViewing(null)}>
+                            Close
+                        </Button>
+                    }
+                >
+                    <dl className="space-y-3 text-sm">
+                        <div className="flex justify-between gap-4 border-b border-(--line) pb-2">
+                            <dt className="text-muted">ID</dt>
+                            <dd className="font-medium text-ink">#{viewing.personId}</dd>
+                        </div>
+                        <div className="flex justify-between gap-4 border-b border-(--line) pb-2">
+                            <dt className="text-muted">Full name</dt>
+                            <dd className="font-medium text-ink">{viewing.fullName}</dd>
+                        </div>
+                        <div className="flex justify-between gap-4 border-b border-(--line) pb-2">
+                            <dt className="text-muted">Email</dt>
+                            <dd className="font-medium text-ink">{viewing.email}</dd>
+                        </div>
+                        <div className="flex justify-between gap-4 border-b border-(--line) pb-2">
+                            <dt className="text-muted">Phone</dt>
+                            <dd className="font-medium text-ink">{viewing.phone}</dd>
+                        </div>
+                        <div className="flex justify-between gap-4">
+                            <dt className="text-muted">Role</dt>
+                            <dd className="font-medium text-ink">{viewing.roleName}</dd>
+                        </div>
+                    </dl>
+                </Dialog>
+            )}
+
             {deleting && (
                 <ConfirmDialog
                     title="Delete customer"
@@ -67,7 +105,7 @@ export function CustomerPage() {
                                 details: `Deleted customer "${deleting.fullName}" (#${deleting.personId}).`,
                             });
                         }
-                        done(`Deleted ${deleting.fullName}.`);
+                        doneDelete(`Deleted ${deleting.fullName}.`);
                     }}
                 >
                     <p>
