@@ -261,14 +261,14 @@ export function CafeteriaPage() {
     const columns: Column<Cafeteria>[] = [
         { header: "Name", cell: (c: Cafeteria) => c.name, className: "font-medium" },
         { header: "Phone", cell: (c: Cafeteria) => c.phone },
-        ...(isAdmin
-            ? [
-                {
-                    header: "Status",
-                    cell: (c: Cafeteria) => <StatusBadge status={getCafeteriaOpenStatus(c)} />,
-                },
-            ]
-            : []),
+        // ...(isAdmin
+        //     ? [
+        //         {
+        //             header: "Status",
+        //             cell: (c: Cafeteria) => <StatusBadge status={getCafeteriaOpenStatus(c)} />,
+        //         },
+        //     ]
+        //     : []),
         { header: "Created", cell: (c: Cafeteria) => formatDate(c.createdAt), className: "text-muted" },
     ];
 
@@ -477,17 +477,17 @@ function CafeteriaDetailsDialog({
         </Dialog>
     );
 }
-
-/** Read-only Open/Closed badge; the value is derived from the backend's `deletedAt`. */
-function StatusBadge({ status }: { status: CafeteriaOpenStatus }) {
-    const isOpen = status === "OPEN";
-    return (
-        <span
-            className={`inline-flex items-center rounded-lg border px-2.5 py-0.5 text-xs font-semibold ${
-                isOpen ? "border-emerald-300 bg-emerald-50 text-emerald-700" : "border-rose-300 bg-rose-100 text-rose-800"
-            }`}
-        >
-            {isOpen ? "Open" : "Closed"}
-        </span>
-    );
-}
+//
+// /** Read-only Open/Closed badge; the value is derived from the backend's `deletedAt`. */
+// function StatusBadge({ status }: { status: CafeteriaOpenStatus }) {
+//     const isOpen = status === "OPEN";
+//     return (
+//         <span
+//             className={`inline-flex items-center rounded-lg border px-2.5 py-0.5 text-xs font-semibold ${
+//                 isOpen ? "border-emerald-300 bg-emerald-50 text-emerald-700" : "border-rose-300 bg-rose-100 text-rose-800"
+//             }`}
+//         >
+//             {isOpen ? "Open" : "Closed"}
+//         </span>
+//     );
+// }

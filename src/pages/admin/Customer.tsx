@@ -16,7 +16,10 @@ export function CustomerPage() {
     const [viewing, setViewing] = useState<Customer | null>(null);
     const [deleting, setDeleting] = useState<Customer | null>(null);
 
-    const list = useAsync(adminApi.customers.list, []);
+    const list = useAsync<Customer[]>(
+        (signal) => adminApi.customers.list(signal),
+        [],
+    );
 
     function doneDelete(message: string) {
         toast.success(message);
@@ -25,9 +28,9 @@ export function CustomerPage() {
     }
 
     const columns: Column<Customer>[] = [
-        { header: "Name", cell: (c) => c.fullName, className: "font-medium" },
-        { header: "Email", cell: (c) => c.email },
-        { header: "Phone", cell: (c) => c.phone },
+        { header: "Name", cell: (c: Customer) => c.fullName, className: "font-medium" },
+        { header: "Email", cell: (c: Customer) => c.email },
+        { header: "Phone", cell: (c: Customer) => c.phone },
     ];
 
     return (
@@ -77,7 +80,7 @@ export function CustomerPage() {
                         </div>
                         <div className="flex justify-between gap-4">
                             <dt className="text-muted">Role</dt>
-                            <dd className="font-medium text-ink">{viewing.roleName}</dd>
+                            <dd className="font-medium text-ink">{viewing.roleName ?? "CUSTOMER"}</dd>
                         </div>
                     </dl>
                 </Dialog>
