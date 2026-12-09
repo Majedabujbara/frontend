@@ -7,11 +7,6 @@ import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { errorMessage, fieldErrors } from "@/lib/errors";
 
-/**
- * Customer self-registration. Field rules (name format, 07[789] phone,
- * allowed email domains, password strength) are enforced by the backend and
- * its messages are shown per field.
- */
 export function RegisterPage() {
     const navigate = useNavigate();
     const [submitting, setSubmitting] = useState(false);
@@ -44,9 +39,19 @@ export function RegisterPage() {
 
     return (
         <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
-            <div>
-                <h1 className="text-xl font-semibold">Create an account</h1>
-                <p className="mt-1 text-sm text-muted">Order from campus cafeterias.</p>
+            <div className="flex flex-col items-center text-center">
+                <img
+                    src="/logo.png"
+                    alt="Campus Cafe logo"
+                    className="mb-3 h-28 w-28 rounded-2xl object-contain drop-shadow-sm"
+                />
+                <span className="mb-2 inline-flex items-center rounded-full bg-sand px-3 py-1 text-xs font-semibold text-brand">
+                    Student & Campus Registration
+                </span>
+                <h1 className="text-2xl font-bold tracking-tight text-ink">Create an account</h1>
+                <p className="mt-1 text-sm text-muted">
+                    Order ahead and skip the line at campus cafeterias.
+                </p>
             </div>
 
             {error != null && <Alert>{errorMessage(error)}</Alert>}
@@ -84,13 +89,17 @@ export function RegisterPage() {
                 error={errors.password}
             />
 
-            <Button type="submit" disabled={submitting}>
+            <Button
+                type="submit"
+                disabled={submitting}
+                className="w-full !border-transparent !bg-[#E05A2B] !text-white shadow-sm transition-all hover:!bg-[#C24B22] active:scale-[0.99]"
+            >
                 {submitting ? "Creating account…" : "Create account"}
             </Button>
 
             <p className="text-center text-sm text-muted">
                 Already registered?{" "}
-                <Link to={paths.login} className="font-medium text-brand hover:underline">
+                <Link to={paths.login} className="font-semibold text-brand hover:underline">
                     Sign in
                 </Link>
             </p>

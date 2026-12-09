@@ -1,21 +1,28 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #f4f7f9;
+  --bg: #eff6fa;
   --surface: #ffffff;
-  --sidebar: #3e5266;
-  --sidebar-active: #4d86b3;
-  --sidebar-text: #dbe5ef;
-  --ink: #202e3b;
-  --muted: #4a5568;
-  --line: #dce4ec;
-  --field: #f8fafc;
-  --sand: #e8eff6;
-  --primary: #3b5b75;
-  --primary-hover: #2e4a62;
-  --accent: #4d86b3;
-  --highlight: #c28e58;
+  --sidebar: #163a4a;
+  --sidebar-active: #0369a1;
+  --sidebar-text: #e0f2fe;
+  --ink: #0f172a;
+  --muted: #5c7080;
+  --line: #d6e6f0;
+  --field: #ffffff;
+  --sand: #e6f3fa;
+  --primary: #0284c7;
+  --primary-hover: #0369a1;
+  --accent: #0284c7;
+  --highlight: #e0f2fe;
   --danger: #b91c1c;
+
+  --badge-success-bg: #dcfce7;
+  --badge-success-text: #15803d;
+  --badge-warn-bg: #fef3c7;
+  --badge-warn-text: #b45309;
+  --badge-danger-bg: #fee2e2;
+  --badge-danger-text: #b91c1c;
 }
 
 @theme {
@@ -35,17 +42,16 @@
 @keyframes pageSwapIn {
   0% {
     opacity: 0;
-    transform: translateY(10px) scale(0.992);
+    transform: translateY(8px);
   }
   100% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
 .page-transition {
-  animation: pageSwapIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: transform, opacity;
+  animation: pageSwapIn 0.28s ease-out both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -59,6 +65,59 @@
     background-color: var(--bg);
     color: var(--ink);
     font-family: var(--font-sans), sans-serif;
+    min-height: 100vh;
     @apply antialiased;
+  }
+
+  aside {
+    background-color: var(--sidebar) !important;
+    scrollbar-width: none;
+  }
+
+  aside::-webkit-scrollbar,
+  aside nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  aside nav {
+    scrollbar-width: none;
+  }
+
+  button[type="submit"],
+  .btn-primary {
+    background-color: var(--primary) !important;
+    border-color: var(--primary) !important;
+    color: #ffffff !important;
+    transition: background-color 0.16s ease, transform 0.14s ease !important;
+  }
+
+  button[type="submit"]:hover:not(:disabled),
+  .btn-primary:hover:not(:disabled) {
+    background-color: var(--primary-hover) !important;
+    border-color: var(--primary-hover) !important;
+  }
+
+  button[type="submit"]:active:not(:disabled),
+  .btn-primary:active:not(:disabled) {
+    transform: scale(0.99);
+  }
+
+  /* تثبيت مظهر وحركة زر Sign out داخل السايدبار بدون تحوله لصندوق أبيض */
+  aside button {
+    background-color: rgba(255, 255, 255, 0.08) !important;
+    border-color: rgba(224, 242, 254, 0.22) !important;
+    color: #ffffff !important;
+    transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease !important;
+  }
+
+  aside button:hover:not(:disabled) {
+    background-color: rgba(255, 255, 255, 0.18) !important;
+    border-color: rgba(224, 242, 254, 0.4) !important;
+    color: #ffffff !important;
+  }
+
+  aside button:active:not(:disabled) {
+    background-color: rgba(255, 255, 255, 0.24) !important;
+    color: #ffffff !important;
   }
 }
