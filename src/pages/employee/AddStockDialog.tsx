@@ -35,16 +35,6 @@ export function AddStockDialog({
       parsedQty <= MAX_QUANTITY;
   const canSubmit = catalogItemId !== "" && validQty;
 
-  function handleQuantityChange(raw: string) {
-    const digits = raw.replace(/\D/g, "").slice(0, 5);
-    if (digits === "") {
-      setInitialQuantity("");
-      return;
-    }
-    const num = Number(digits);
-    setInitialQuantity(String(Math.min(num, MAX_QUANTITY)));
-  }
-
   async function handleSubmit() {
     if (!canSubmit) return;
     try {
@@ -90,18 +80,14 @@ export function AddStockDialog({
             label="Initial quantity"
             hint={`Whole number between ${MIN_QUANTITY} and ${MAX_QUANTITY}.`}
             error={
-                errors.initialQuantity ??
-                (initialQuantity !== "" && !validQty
+                initialQuantity !== "" && !validQty
                     ? `Quantity must be a whole number from ${MIN_QUANTITY} to ${MAX_QUANTITY}.`
-                    : undefined)
+                    : errors.initialQuantity
             }
-            type="number"
+            type="text"
             inputMode="numeric"
-            min={MIN_QUANTITY}
-            max={MAX_QUANTITY}
-            step={1}
             value={initialQuantity}
-            onChange={(event) => handleQuantityChange(event.target.value)}
+            onChange={(event) => setInitialQuantity(event.target.value)}
             placeholder="20"
             required
         />
