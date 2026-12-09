@@ -37,20 +37,6 @@ export function ReplenishDialog({
       added >= MIN_QUANTITY &&
       added <= remainingCapacity;
 
-  function handleQuantityChange(raw: string) {
-    if (isAtMax) {
-      setQuantity("");
-      return;
-    }
-    const digits = raw.replace(/\D/g, "").slice(0, 5);
-    if (digits === "") {
-      setQuantity("");
-      return;
-    }
-    const num = Number(digits);
-    setQuantity(String(Math.min(num, remainingCapacity)));
-  }
-
   async function handleSubmit() {
     if (!validAmount) return;
     try {
@@ -99,19 +85,15 @@ export function ReplenishDialog({
                   : `Whole number (${MIN_QUANTITY}–${remainingCapacity} remaining up to ${MAX_TOTAL_QUANTITY}).`
             }
             error={
-                errors.quantity ??
-                (quantity !== "" && !validAmount
+                !isAtMax && quantity !== "" && !validAmount
                     ? `Quantity must be a whole number from ${MIN_QUANTITY} to ${remainingCapacity}.`
-                    : undefined)
+                    : errors.quantity
             }
-            type="number"
+            type="text"
             inputMode="numeric"
-            min={MIN_QUANTITY}
-            max={remainingCapacity}
-            step={1}
             disabled={isAtMax}
             value={quantity}
-            onChange={(event) => handleQuantityChange(event.target.value)}
+            onChange={(event) => setQuantity(event.target.value)}
             placeholder="10"
             required
         />
