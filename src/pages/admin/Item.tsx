@@ -2,7 +2,9 @@ import { useState } from "react";
 import { historyStore } from "@/app/history";
 import { itemsApi, type Item } from "@/api/items";
 import { useCurrentUser } from "@/auth/AuthContext";
+import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Dialog } from "@/components/ui/Dialog";
 import { useToast } from "@/components/ui/Toast";
 import { ResourceFormDialog } from "@/components/layout/ResourceFormDialog";
 import { ResourcePage } from "@/components/layout/ResourcePage";
@@ -17,11 +19,26 @@ interface ItemFormValues {
 
 type DialogState =
     | { kind: "create" }
+    | { kind: "view"; item: Item }
     | { kind: "edit"; item: Item }
     | { kind: "delete"; item: Item };
 
+/*
+ * Rules mirror backend item/dto/CreateItemRequest.kt and UpdateItemRequest.kt:
+ *   name  — @NotBlank, @Size(min = 2, max = 120); letters only is a frontend rule.
+ *   price — @NotNull, @DecimalMin(0.01), @DecimalMax(999.99), @Digits(integer = 3, fraction = 2).
+ */
 const fields: FormField<ItemFormValues>[] = [
-    { name: "name", label: "Name", required: true, minLength: 2, maxLength: 75 },
+    {
+        name: "name",
+        label: "Name",
+        required: true,
+        minLength: 2,
+        maxLength: 120,
+        pattern: "[A-Za-z\\u0600-\\u06FF]{2,}(?: [A-Za-z\\u0600-\\u06FF]+)*",
+        title: "Name must contain letters only (no numbers or symbols), with a single space between words.",
+        hint: "Letters only, e.g. Chicken Burger.",
+    },
     {
         name: "price",
         label: "Price",
@@ -31,7 +48,10 @@ const fields: FormField<ItemFormValues>[] = [
         step: 0.01,
         min: 0.01,
         max: 999.99,
+        pattern: "[0-9]{1,3}(?:\\.[0-9]{1,2})?",
+        title: "Price must have up to 3 integer digits and 2 decimal places.",
         placeholder: "0.00",
+        hint: "Between 0.01 and 999.99.",
         "data-price": "true",
     },
 ];
@@ -68,12 +88,43 @@ export function ItemPage() {
                 searchPlaceholder: "Search by name",
                 empty: { title: "No items yet", hint: "Create menu items to build cafeteria menus." },
                 rowActions: [
-                    { label: "View", onClick: (i: Item) => setDialog({ kind: "edit", item: i }) },
+                    { label: "View", onClick: (i: Item) => setDialog({ kind: "view", item: i }) },
                     { label: "Edit", onClick: (i: Item) => setDialog({ kind: "edit", item: i }) },
                     { label: "Delete", tone: "danger", onClick: (i: Item) => setDialog({ kind: "delete", item: i }) },
                 ],
             }}
         >
+            {dialog?.kind === "view" && (
+                <Dialog
+                    title="Item details"
+                    onClose={() => setDialog(null)}
+                    footer={
+                        <>
+                            <Button type="button" variant="secondary" onClick={() => setDialog(null)}>
+                                Close
+                            </Button>
+                            <Button type="button" onClick={() => setDialog({ kind: "edit", item: dialog.item })}>
+                                Edit
+                            </Button>
+                        </>
+                    }
+                >
+                    <dl className="space-y-3 text-sm">
+                        {[
+                            ["ID", `#${dialog.item.itemId}`],
+                            ["Name", dialog.item.name],
+                            ["Price", formatPrice(dialog.item.price)],
+                            ["Status", dialog.item.active ? "Available" : "Not available"],
+                        ].map(([label, value]) => (
+                            <div key={label} className="flex justify-between gap-4 border-b border-(--line) pb-2 last:border-b-0">
+                                <dt className="text-muted">{label}</dt>
+                                <dd className="font-medium text-ink">{value}</dd>
+                            </div>
+                        ))}
+                    </dl>
+                </Dialog>
+            )}
+
             {dialog?.kind === "create" && (
                 <ResourceFormDialog
                     title="New item"

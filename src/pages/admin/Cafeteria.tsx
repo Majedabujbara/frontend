@@ -1,13 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { historyStore, type EmployeeCafeteriaHistoryEntry } from "@/app/history";
+import { historyStore } from "@/app/history";
 import { paths } from "@/app/paths";
 import { cafeteriasApi, type Cafeteria, type CafeteriaDetail } from "@/api/cafeterias";
+import { ApiError } from "@/api/http";
 import { useCurrentUser } from "@/auth/AuthContext";
 import { AsyncView } from "@/components/ui/AsyncView";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { DataTable, getCrudActionButtonClass } from "@/components/ui/DataTable";
+import { Dialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { useToast } from "@/components/ui/Toast";
@@ -22,97 +23,29 @@ type CafeteriaOpenStatus = "OPEN" | "CLOSED";
 interface CafeteriaFormValues {
     name: string;
     phone: string;
-    openStatus: string;
-}
-
-interface DeletedCafeteriaSnapshot {
-    cafeteriaId: number;
-    name: string;
-    phone: string;
-    createdAt: string;
-    deletedAt: string;
-    employees: Array<{
-        id: number;
-        fullName: string;
-        email: string;
-        phone: string;
-    }>;
 }
 
 type DialogState =
     | { kind: "create" }
+    | { kind: "view"; cafeteria: Cafeteria }
     | { kind: "edit"; cafeteria: Cafeteria }
-    | { kind: "delete"; cafeteria: Cafeteria }
-    | { kind: "deletedView"; snapshot: DeletedCafeteriaSnapshot }
-    | { kind: "deletedHistory"; snapshot: DeletedCafeteriaSnapshot };
+    | { kind: "delete"; cafeteria: Cafeteria };
 
-const DELETED_CAFETERIAS_KEY = "luqmatna.admin.deletedCafeterias.v1";
-const CAFETERIA_STATUS_KEY = "luqmatna.admin.cafeteriaOpenStatus.v1";
+/**
+ * Old browser-only data, removed on load: open/closed flags and copies of
+ * deleted cafeterias. The backend is the source of truth for both now.
+ */
+const LEGACY_STORAGE_KEYS = [
+    "luqmatna.admin.cafeteriaOpenStatus.v1",
+    "luqmatna.admin.deletedCafeterias.v1",
+];
 
-function normalizeOpenStatus(value: string): CafeteriaOpenStatus {
-    return value.toUpperCase() === "CLOSED" ? "CLOSED" : "OPEN";
-}
-
-function readStatusMap(): Record<number, CafeteriaOpenStatus> {
-    try {
-        const raw = localStorage.getItem(CAFETERIA_STATUS_KEY);
-        if (!raw) return {};
-        const parsed: unknown = JSON.parse(raw);
-        if (!parsed || typeof parsed !== "object") return {};
-        const result: Record<number, CafeteriaOpenStatus> = {};
-        for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
-            const id = Number(k);
-            if (!Number.isNaN(id) && (v === "OPEN" || v === "CLOSED")) {
-                result[id] = v;
-            }
-        }
-        return result;
-    } catch {
-        return {};
-    }
-}
-
-function writeStatusMap(map: Record<number, CafeteriaOpenStatus>): void {
-    try {
-        localStorage.setItem(CAFETERIA_STATUS_KEY, JSON.stringify(map));
-    } catch {
-        // Ignore storage quota issues
-    }
-}
-
-function getCafeteriaOpenStatus(
-    cafeteria: Cafeteria | CafeteriaDetail,
-    statusMap: Record<number, CafeteriaOpenStatus>,
-): CafeteriaOpenStatus {
-    const saved = statusMap[cafeteria.cafeteriaId];
-    if (saved) return saved;
-    const rawObj = cafeteria as unknown as Record<string, unknown>;
-    if (typeof rawObj.isOpen === "boolean") {
-        return rawObj.isOpen ? "OPEN" : "CLOSED";
-    }
-    if (typeof rawObj.status === "string") {
-        return normalizeOpenStatus(rawObj.status);
-    }
-    return "OPEN";
-}
-
-function readDeletedCafeterias(): DeletedCafeteriaSnapshot[] {
-    try {
-        const raw = localStorage.getItem(DELETED_CAFETERIAS_KEY);
-        if (!raw) return [];
-        const parsed: unknown = JSON.parse(raw);
-        return Array.isArray(parsed) ? (parsed as DeletedCafeteriaSnapshot[]) : [];
-    } catch {
-        return [];
-    }
-}
-
-function writeDeletedCafeterias(list: DeletedCafeteriaSnapshot[]): void {
-    try {
-        localStorage.setItem(DELETED_CAFETERIAS_KEY, JSON.stringify(list));
-    } catch {
-        // Ignore storage quota issues
-    }
+/**
+ * Open/closed comes from the backend: a cafeteria is OPEN while its `deletedAt`
+ * is null and CLOSED once the backend has set `deletedAt` (soft delete).
+ */
+function getCafeteriaOpenStatus(cafeteria: { deletedAt?: string | null }): CafeteriaOpenStatus {
+    return cafeteria.deletedAt ? "CLOSED" : "OPEN";
 }
 
 function getCustomerMenuPath(cafeteriaId: number): string {
@@ -126,20 +59,44 @@ function getCustomerMenuPath(cafeteriaId: number): string {
     return `/cafeterias/${cafeteriaId}/menu`;
 }
 
+/*
+ * Rules mirror backend cafeteria/dtos/CreateCafeteriaRequest.kt and
+ * UpdateCafeteriaRequest.kt (name 2–40 letters, single spaces; Jordanian phone).
+ */
 const fields: FormField<CafeteriaFormValues>[] = [
-    { name: "name", label: "Name", required: true, minLength: 2, maxLength: 75 },
-    { name: "phone", label: "Phone", type: "tel", required: true, placeholder: "07XXXXXXXX" },
     {
-        name: "openStatus",
-        label: "Status",
-        type: "select",
+        name: "name",
+        label: "Name",
         required: true,
-        options: [
-            { value: "OPEN", label: "Open" },
-            { value: "CLOSED", label: "Closed" },
-        ],
+        minLength: 2,
+        maxLength: 40,
+        pattern: "[A-Za-z\\u0600-\\u06FF]{2,}(?: [A-Za-z\\u0600-\\u06FF]+)*",
+        title: "Letters only (at least 2), with a single space between words.",
+        hint: "2–40 letters, single spaces between words.",
+    },
+    {
+        name: "phone",
+        label: "Phone",
+        type: "tel",
+        required: true,
+        minLength: 10,
+        maxLength: 10,
+        pattern: "07[789][0-9]{7}",
+        title: "10 digits starting with 077, 078 or 079.",
+        placeholder: "07XXXXXXXX",
+        hint: "Starts with 077, 078 or 079.",
     },
 ];
+
+/** Turns the backend's 409 "name/phone already exists" into a message under that field. */
+function asFieldConflict(error: unknown): unknown {
+    if (error instanceof ApiError && error.status === 409) {
+        const lower = error.message.toLowerCase();
+        const field = lower.includes("phone") ? "phone" : lower.includes("name") ? "name" : null;
+        if (field) return new ApiError(409, error.message, { [field]: error.message });
+    }
+    return error;
+}
 
 export function CafeteriaPage() {
     const user = useCurrentUser();
@@ -148,9 +105,15 @@ export function CafeteriaPage() {
     const navigate = useNavigate();
     const toast = useToast();
     const [dialog, setDialog] = useState<DialogState | null>(null);
-    const [deletedList, setDeletedList] = useState<DeletedCafeteriaSnapshot[]>(readDeletedCafeterias);
-    const [statusMap, setStatusMap] = useState<Record<number, CafeteriaOpenStatus>>(readStatusMap);
     const [customerSearch, setCustomerSearch] = useState("");
+
+    useEffect(() => {
+        try {
+            LEGACY_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
+        } catch {
+            // Storage unavailable: nothing to clean.
+        }
+    }, []);
 
     const list = useAsync(
         (signal) =>
@@ -162,31 +125,21 @@ export function CafeteriaPage() {
         [isCustomer, isAdmin],
     );
 
-    function setCafeteriaStatus(cafeteriaId: number, nextStatus: CafeteriaOpenStatus, cafeteriaName?: string) {
-        const nextMap: Record<number, CafeteriaOpenStatus> = {
-            ...statusMap,
-            [cafeteriaId]: nextStatus,
-        };
-        setStatusMap(nextMap);
-        writeStatusMap(nextMap);
-
-        if (isAdmin && cafeteriaName) {
-            historyStore.recordAdminAction({
-                actorName: user.fullName,
-                actorEmail: user.email,
-                action: "UPDATE",
-                entity: "CAFETERIA",
-                targetLabel: cafeteriaName,
-                status: nextStatus === "OPEN" ? "AVAILABLE" : "NOT_AVAILABLE",
-                details: `Set cafeteria "${cafeteriaName}" status to ${nextStatus === "OPEN" ? "Open" : "Closed"}.`,
-            });
+    /** Names/phones already used by other active cafeterias (fast feedback; the backend re-checks). */
+    function duplicateFieldError(values: CafeteriaFormValues, exceptId?: number): ApiError | null {
+        const rows = list.status === "success" ? list.data.filter((c) => c.cafeteriaId !== exceptId) : [];
+        if (rows.some((c) => c.name.trim().toLowerCase() === values.name.trim().toLowerCase())) {
+            return new ApiError(409, "Cafeteria name already exists", { name: "Cafeteria name already exists" });
         }
+        if (rows.some((c) => c.phone === values.phone.trim())) {
+            return new ApiError(409, "Cafeteria phone already exists", { phone: "Cafeteria phone already exists" });
+        }
+        return null;
     }
 
     function done(message: string) {
         toast.success(message);
         setDialog(null);
-        setDeletedList(readDeletedCafeterias());
         list.reload();
     }
 
@@ -228,7 +181,7 @@ export function CafeteriaPage() {
                         return (
                             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                                 {filteredCafeterias.map((caf) => {
-                                    const openStatus = getCafeteriaOpenStatus(caf, statusMap);
+                                    const openStatus = getCafeteriaOpenStatus(caf);
                                     const isOpen = openStatus === "OPEN";
                                     const menuUrl = getCustomerMenuPath(caf.cafeteriaId);
 
@@ -312,27 +265,7 @@ export function CafeteriaPage() {
             ? [
                 {
                     header: "Status",
-                    cell: (c: Cafeteria) => {
-                        const current = getCafeteriaOpenStatus(c, statusMap);
-                        const isOpen = current === "OPEN";
-                        return (
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    const next: CafeteriaOpenStatus = isOpen ? "CLOSED" : "OPEN";
-                                    setCafeteriaStatus(c.cafeteriaId, next, c.name);
-                                    toast.success(`${c.name} is now ${next === "OPEN" ? "Open" : "Closed"}.`);
-                                }}
-                                className={`inline-flex cursor-pointer items-center rounded-lg border px-2.5 py-0.5 text-xs font-semibold transition-colors ${
-                                    isOpen
-                                        ? "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                                        : "border-rose-300 bg-rose-100 text-rose-800 hover:bg-rose-200"
-                                }`}
-                            >
-                                {isOpen ? "Open" : "Closed"}
-                            </button>
-                        );
-                    },
+                    cell: (c: Cafeteria) => <StatusBadge status={getCafeteriaOpenStatus(c)} />,
                 },
             ]
             : []),
@@ -341,25 +274,11 @@ export function CafeteriaPage() {
 
     const rowActions: RowAction<Cafeteria>[] | undefined = isAdmin
         ? [
-            { label: "View", onClick: (c: Cafeteria) => setDialog({ kind: "edit", cafeteria: c }) },
+            { label: "View", onClick: (c: Cafeteria) => setDialog({ kind: "view", cafeteria: c }) },
             { label: "Edit", onClick: (c: Cafeteria) => setDialog({ kind: "edit", cafeteria: c }) },
             { label: "Delete", tone: "danger", onClick: (c: Cafeteria) => setDialog({ kind: "delete", cafeteria: c }) },
         ]
         : undefined;
-
-    const deletedColumns: Column<DeletedCafeteriaSnapshot>[] = [
-        { header: "Name", cell: (d: DeletedCafeteriaSnapshot) => d.name, className: "font-medium" },
-        { header: "Phone", cell: (d: DeletedCafeteriaSnapshot) => d.phone },
-        {
-            header: "Status",
-            cell: () => (
-                <span className="inline-flex items-center rounded-lg border border-rose-300 bg-rose-100 px-2.5 py-0.5 text-xs font-semibold text-rose-800">
-          Not available
-        </span>
-            ),
-        },
-        { header: "Deleted", cell: (d: DeletedCafeteriaSnapshot) => formatDate(d.deletedAt), className: "text-muted" },
-    ];
 
     return (
         <>
@@ -367,7 +286,7 @@ export function CafeteriaPage() {
                 title={isAdmin ? "Cafeterias" : "My cafeteria"}
                 description={
                     isAdmin
-                        ? "Create, manage, and set open or closed status for campus cafeterias."
+                        ? "Create and manage campus cafeterias. A cafeteria is open until it is deleted."
                         : "Assigned cafeteria overview."
                 }
                 primaryAction={isAdmin ? { label: "New cafeteria", onClick: () => setDialog({ kind: "create" }) } : undefined}
@@ -380,6 +299,7 @@ export function CafeteriaPage() {
                     searchFields: (c: Cafeteria) => [c.name, c.phone],
                     searchPlaceholder: "Search by name or phone",
                     empty: { title: "No cafeterias yet", hint: "Create the first cafeteria to start assigning staff." },
+                    noMatch: { title: "No cafeterias match your search", hint: "Try a different name or phone number." },
                 }}
             >
                 {isAdmin && dialog?.kind === "create" && (
@@ -387,26 +307,37 @@ export function CafeteriaPage() {
                         title="New cafeteria"
                         submitLabel="Create cafeteria"
                         fields={fields}
-                        initialValues={{ name: "", phone: "", openStatus: "OPEN" }}
+                        initialValues={{ name: "", phone: "" }}
                         onSubmit={async (values: CafeteriaFormValues) => {
-                            const nextStatus = normalizeOpenStatus(values.openStatus);
-                            const created = await cafeteriasApi.create({ name: values.name, phone: values.phone });
-                            setCafeteriaStatus(created.cafeteriaId, nextStatus);
+                            const duplicate = duplicateFieldError(values);
+                            if (duplicate) throw duplicate;
+                            const created = await cafeteriasApi
+                                .create({ name: values.name, phone: values.phone })
+                                .catch((error: unknown) => {
+                                    throw asFieldConflict(error);
+                                });
                             historyStore.recordAdminAction({
                                 actorName: user.fullName,
                                 actorEmail: user.email,
                                 action: "CREATE",
                                 entity: "CAFETERIA",
                                 targetLabel: created.name,
-                                status: nextStatus === "OPEN" ? "AVAILABLE" : "NOT_AVAILABLE",
-                                details: `Created cafeteria "${created.name}" (${created.phone}) [${
-                                    nextStatus === "OPEN" ? "Open" : "Closed"
-                                }].`,
+                                status: "AVAILABLE",
+                                details: `Created cafeteria "${created.name}" (${created.phone}).`,
                             });
                             return created;
                         }}
                         onSaved={(c: Cafeteria) => done(`Created ${c.name}.`)}
                         onClose={() => setDialog(null)}
+                    />
+                )}
+
+                {isAdmin && dialog?.kind === "view" && (
+                    <CafeteriaDetailsDialog
+                        cafeteria={dialog.cafeteria}
+                        statusLabel={getCafeteriaOpenStatus(dialog.cafeteria) === "OPEN" ? "Open" : "Closed"}
+                        onClose={() => setDialog(null)}
+                        onEdit={() => setDialog({ kind: "edit", cafeteria: dialog.cafeteria })}
                     />
                 )}
 
@@ -418,25 +349,23 @@ export function CafeteriaPage() {
                         initialValues={{
                             name: dialog.cafeteria.name,
                             phone: dialog.cafeteria.phone,
-                            openStatus: getCafeteriaOpenStatus(dialog.cafeteria, statusMap),
                         }}
                         onSubmit={async (values: CafeteriaFormValues) => {
-                            const nextStatus = normalizeOpenStatus(values.openStatus);
-                            const updated = await cafeteriasApi.update(dialog.cafeteria.cafeteriaId, {
-                                name: values.name,
-                                phone: values.phone,
-                            });
-                            setCafeteriaStatus(updated.cafeteriaId, nextStatus);
+                            const duplicate = duplicateFieldError(values, dialog.cafeteria.cafeteriaId);
+                            if (duplicate) throw duplicate;
+                            const updated = await cafeteriasApi
+                                .update(dialog.cafeteria.cafeteriaId, { name: values.name, phone: values.phone })
+                                .catch((error: unknown) => {
+                                    throw asFieldConflict(error);
+                                });
                             historyStore.recordAdminAction({
                                 actorName: user.fullName,
                                 actorEmail: user.email,
                                 action: "UPDATE",
                                 entity: "CAFETERIA",
                                 targetLabel: updated.name,
-                                status: nextStatus === "OPEN" ? "AVAILABLE" : "NOT_AVAILABLE",
-                                details: `Updated cafeteria "${updated.name}" (${updated.phone}) [${
-                                    nextStatus === "OPEN" ? "Open" : "Closed"
-                                }].`,
+                                status: "AVAILABLE",
+                                details: `Updated cafeteria "${updated.name}" (${updated.phone}).`,
                             });
                             return updated;
                         }}
@@ -451,42 +380,8 @@ export function CafeteriaPage() {
                         confirmLabel="Delete cafeteria"
                         onClose={() => setDialog(null)}
                         onConfirm={async () => {
-                            let snapshotEmployees: DeletedCafeteriaSnapshot["employees"];
-                            try {
-                                const detail = await cafeteriasApi.get(dialog.cafeteria.cafeteriaId);
-                                snapshotEmployees = detail.employees.map((e) => ({
-                                    id: e.id,
-                                    fullName: e.fullName,
-                                    email: e.email,
-                                    phone: e.phone,
-                                }));
-                            } catch {
-                                snapshotEmployees = historyStore
-                                    .getEmployeeEntries()
-                                    .filter((h) => h.cafeteriaId === dialog.cafeteria.cafeteriaId)
-                                    .map((h) => ({
-                                        id: h.employeeId,
-                                        fullName: h.employeeName,
-                                        email: h.employeeEmail,
-                                        phone: "",
-                                    }));
-                            }
-
+                            // Soft delete: the backend sets deletedAt and stops listing it.
                             await cafeteriasApi.remove(dialog.cafeteria.cafeteriaId);
-
-                            const snapshot: DeletedCafeteriaSnapshot = {
-                                cafeteriaId: dialog.cafeteria.cafeteriaId,
-                                name: dialog.cafeteria.name,
-                                phone: dialog.cafeteria.phone,
-                                createdAt: dialog.cafeteria.createdAt,
-                                deletedAt: new Date().toISOString(),
-                                employees: snapshotEmployees,
-                            };
-
-                            writeDeletedCafeterias([
-                                snapshot,
-                                ...readDeletedCafeterias().filter((d) => d.cafeteriaId !== snapshot.cafeteriaId),
-                            ]);
 
                             historyStore.markCafeteriaEmployeesOutOfWork(dialog.cafeteria.cafeteriaId);
                             historyStore.markAdminTargetUnavailable(dialog.cafeteria.name, "CAFETERIA");
@@ -504,172 +399,95 @@ export function CafeteriaPage() {
                         }}
                     >
                         <p>
-                            Delete <strong>{dialog.cafeteria.name}</strong>? It will stay under deleted cafeterias with its
-                            history and employees marked out of work.
+                            Delete <strong>{dialog.cafeteria.name}</strong>? It will be removed from the list and its employees
+                            marked out of work.
                         </p>
                     </ConfirmDialog>
                 )}
             </ResourcePage>
-
-            {isAdmin && deletedList.length > 0 && (
-                <section className="mt-8">
-                    <h2 className="text-base font-semibold text-ink">Deleted cafeterias</h2>
-                    <p className="mt-1 mb-4 text-sm text-muted">
-                        Removed cafeterias with their full history and employees marked out of work.
-                    </p>
-
-                    <DataTable
-                        rows={deletedList}
-                        columns={deletedColumns}
-                        rowId={(d: DeletedCafeteriaSnapshot) => `deleted-${d.cafeteriaId}`}
-                        rowActions={[
-                            {
-                                label: "History",
-                                onClick: (d: DeletedCafeteriaSnapshot) => setDialog({ kind: "deletedHistory", snapshot: d }),
-                            },
-                            {
-                                label: "View",
-                                onClick: (d: DeletedCafeteriaSnapshot) => setDialog({ kind: "deletedView", snapshot: d }),
-                            },
-                        ]}
-                    />
-                </section>
-            )}
-
-            {dialog?.kind === "deletedView" && (
-                <div
-                    role="dialog"
-                    aria-modal="true"
-                    className="fixed inset-0 z-50 flex items-center justify-center p-4 transition-opacity duration-200"
-                >
-                    <div className="w-full max-w-lg rounded-2xl border border-(--line) bg-white p-6 shadow-xl transition-all duration-200">
-                        <h3 className="text-base font-semibold text-ink">{dialog.snapshot.name} — Details</h3>
-                        <div className="mt-4 space-y-2 text-sm">
-                            <p>
-                                <strong className="text-muted">Phone:</strong> {dialog.snapshot.phone}
-                            </p>
-                            <p>
-                                <strong className="text-muted">Status:</strong>{" "}
-                                <span className="inline-flex items-center rounded-lg border border-rose-300 bg-rose-100 px-2.5 py-0.5 text-xs font-semibold text-rose-800">
-                  Not available (Deleted)
-                </span>
-                            </p>
-                            <p>
-                                <strong className="text-muted">Deleted at:</strong> {formatDate(dialog.snapshot.deletedAt)}
-                            </p>
-                        </div>
-
-                        <div className="mt-5">
-                            <h4 className="text-xs font-semibold tracking-wider text-muted uppercase">
-                                Employees in this cafeteria (Now deleted / Out of work)
-                            </h4>
-                            {dialog.snapshot.employees.length === 0 ? (
-                                <p className="mt-2 text-sm text-muted">No employees recorded for this cafeteria.</p>
-                            ) : (
-                                <ul className="mt-2 rounded-xl border border-(--line) bg-white">
-                                    {dialog.snapshot.employees.map((emp, idx) => (
-                                        <li
-                                            key={emp.id}
-                                            className={`flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm ${
-                                                idx > 0 ? "border-t border-(--line)" : ""
-                                            }`}
-                                        >
-                                            <div>
-                                                <p className="font-medium text-ink">{emp.fullName}</p>
-                                                <p className="text-xs text-muted">{emp.email}</p>
-                                            </div>
-                                            <span className="inline-flex items-center rounded-lg border border-rose-300 bg-rose-100 px-2.5 py-0.5 text-xs font-semibold text-rose-800">
-                        Out of work
-                      </span>
-                                        </li>
-                                    ))}
-                                </ul>
-                            )}
-                        </div>
-
-                        <div className="mt-6 flex justify-end">
-                            <Button variant="secondary" onClick={() => setDialog(null)}>
-                                Rollback
-                            </Button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {dialog?.kind === "deletedHistory" && (
-                <div
-                    role="dialog"
-                    aria-modal="true"
-                    className="fixed inset-0 z-50 flex items-center justify-center p-4 transition-opacity duration-200"
-                >
-                    <div className="w-full max-w-2xl rounded-2xl border border-(--line) bg-white p-6 shadow-xl transition-all duration-200">
-                        <h3 className="text-base font-semibold text-ink">{dialog.snapshot.name} — History</h3>
-                        <p className="mt-1 text-xs text-muted">All activity recorded for this cafeteria.</p>
-
-                        <div className="mt-4 max-h-80 overflow-y-auto rounded-xl border border-(--line) bg-white">
-                            {(() => {
-                                const empLogs: EmployeeCafeteriaHistoryEntry[] = historyStore
-                                    .getEmployeeEntries()
-                                    .filter(
-                                        (h) =>
-                                            h.cafeteriaId === dialog.snapshot.cafeteriaId ||
-                                            h.cafeteriaName.toLowerCase() === dialog.snapshot.name.toLowerCase(),
-                                    );
-                                const adminLogs = historyStore
-                                    .getAdminEntries()
-                                    .filter(
-                                        (a) =>
-                                            a.entity === "CAFETERIA" &&
-                                            a.targetLabel.toLowerCase() === dialog.snapshot.name.toLowerCase(),
-                                    );
-
-                                if (empLogs.length === 0 && adminLogs.length === 0) {
-                                    return <p className="p-4 text-sm text-muted">No history entries found for this cafeteria.</p>;
-                                }
-
-                                return (
-                                    <div className="text-sm">
-                                        {adminLogs.map((a, idx) => (
-                                            <div
-                                                key={a.id}
-                                                className={`flex items-center justify-between gap-3 px-4 py-2.5 ${
-                                                    idx > 0 ? "border-t border-(--line)" : ""
-                                                }`}
-                                            >
-                                                <div>
-                                                    <span className="font-semibold text-ink">{a.action}</span> ·{" "}
-                                                    <span className="text-muted">{a.details}</span>
-                                                </div>
-                                                <span className={getCrudActionButtonClass("history")}>{formatDate(a.timestamp)}</span>
-                                            </div>
-                                        ))}
-                                        {empLogs.map((e, idx) => (
-                                            <div
-                                                key={e.id}
-                                                className={`flex items-center justify-between gap-3 px-4 py-2.5 ${
-                                                    idx > 0 || adminLogs.length > 0 ? "border-t border-(--line)" : ""
-                                                }`}
-                                            >
-                                                <div>
-                                                    <span className="font-semibold text-ink">{e.employeeName}</span> ({e.action}) ·{" "}
-                                                    <span className="text-muted">{e.details}</span>
-                                                </div>
-                                                <span className="text-xs text-muted">{formatDate(e.timestamp)}</span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                );
-                            })()}
-                        </div>
-
-                        <div className="mt-6 flex justify-end">
-                            <Button variant="secondary" onClick={() => setDialog(null)}>
-                                Rollback
-                            </Button>
-                        </div>
-                    </div>
-                </div>
-            )}
         </>
+    );
+}
+/** Read-only details of an active cafeteria, including its assigned employees (loaded from the backend). */
+function CafeteriaDetailsDialog({
+    cafeteria,
+    statusLabel,
+    onClose,
+    onEdit,
+}: {
+    cafeteria: Cafeteria;
+    statusLabel: string;
+    onClose: () => void;
+    onEdit: () => void;
+}) {
+    const detail = useAsync((signal) => cafeteriasApi.get(cafeteria.cafeteriaId, signal), [cafeteria.cafeteriaId]);
+
+    return (
+        <Dialog
+            title="Cafeteria details"
+            onClose={onClose}
+            footer={
+                <>
+                    <Button type="button" variant="secondary" onClick={onClose}>
+                        Close
+                    </Button>
+                    <Button type="button" onClick={onEdit}>
+                        Edit
+                    </Button>
+                </>
+            }
+        >
+            <dl className="space-y-3 text-sm">
+                {[
+                    ["ID", `#${cafeteria.cafeteriaId}`],
+                    ["Name", cafeteria.name],
+                    ["Phone", cafeteria.phone],
+                    ["Created", formatDate(cafeteria.createdAt)],
+                    ["Status", statusLabel],
+                ].map(([label, value]) => (
+                    <div key={label} className="flex justify-between gap-4 border-b border-(--line) pb-2">
+                        <dt className="text-muted">{label}</dt>
+                        <dd className="font-medium text-ink">{value}</dd>
+                    </div>
+                ))}
+            </dl>
+
+            <h3 className="mt-5 text-xs font-semibold tracking-wider text-muted uppercase">Employees</h3>
+            <div className="mt-2">
+                <AsyncView state={detail} onRetry={detail.reload}>
+                    {(d: CafeteriaDetail) =>
+                        d.employees.length === 0 ? (
+                            <p className="text-sm text-muted">No employees assigned to this cafeteria.</p>
+                        ) : (
+                            <ul className="rounded-xl border border-(--line)">
+                                {d.employees.map((emp, idx) => (
+                                    <li
+                                        key={emp.id}
+                                        className={`px-3.5 py-2.5 text-sm ${idx > 0 ? "border-t border-(--line)" : ""}`}
+                                    >
+                                        <p className="font-medium text-ink">{emp.fullName}</p>
+                                        <p className="text-xs text-muted">{emp.email}</p>
+                                    </li>
+                                ))}
+                            </ul>
+                        )
+                    }
+                </AsyncView>
+            </div>
+        </Dialog>
+    );
+}
+
+/** Read-only Open/Closed badge; the value is derived from the backend's `deletedAt`. */
+function StatusBadge({ status }: { status: CafeteriaOpenStatus }) {
+    const isOpen = status === "OPEN";
+    return (
+        <span
+            className={`inline-flex items-center rounded-lg border px-2.5 py-0.5 text-xs font-semibold ${
+                isOpen ? "border-emerald-300 bg-emerald-50 text-emerald-700" : "border-rose-300 bg-rose-100 text-rose-800"
+            }`}
+        >
+            {isOpen ? "Open" : "Closed"}
+        </span>
     );
 }

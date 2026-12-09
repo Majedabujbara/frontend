@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useState, type ReactNode, type SubmitEvent } from "react";
 import { historyStore } from "@/app/history";
 import { roleLabels } from "@/app/navigation";
@@ -11,11 +12,13 @@ import { useToast } from "@/components/ui/Toast";
 import { errorMessage, fieldErrors } from "@/lib/errors";
 import { useFormValues } from "@/lib/useFormValues";
 import { useMutation } from "@/lib/useMutation";
+import { useBackdropClose } from "@/lib/useBackdropClose";
 
 /** Self-service for every role: PUT /api/users/me and PUT /api/users/change-password. */
 export function ProfilePage() {
   const user = useCurrentUser();
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const closePasswordOnBackdrop = useBackdropClose(() => setPasswordOpen(false));
 
   return (
       <>
@@ -46,8 +49,9 @@ export function ProfilePage() {
           <ProfileForm onOpenPassword={() => setPasswordOpen(true)} />
         </div>
 
-        {passwordOpen && (
+        {passwordOpen && createPortal(
             <div
+                {...closePasswordOnBackdrop}
                 role="dialog"
                 aria-modal="true"
                 aria-label="Change password"
@@ -56,7 +60,8 @@ export function ProfilePage() {
               <div className="w-full max-w-lg rounded-2xl border-2 border-sky-200 bg-sky-50/95 p-6 shadow-xl transition-all duration-200">
                 <PasswordForm onClose={() => setPasswordOpen(false)} />
               </div>
-            </div>
+            </div>,
+            document.body,
         )}
       </>
   );

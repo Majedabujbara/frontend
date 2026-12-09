@@ -1,12 +1,16 @@
 import { useId, type ReactNode, type SubmitEvent } from "react";
-import { errorMessage } from "@/lib/errors";
+import { errorMessage, fieldErrors } from "@/lib/errors";
 import { Alert } from "./Alert";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 
 /**
  * Dialog wrapping a form. Native constraint validation (required, lengths) runs
- * before submit; the backend's per-field messages are rendered by the fields themselves.
+ * before submit unless `noValidate` is set (the caller validates and shows the
+ * messages itself); the backend's per-field messages are rendered by the fields.
+ *
+ * When `fieldNames` is given and every per-field error belongs to one of those
+ * fields, the top alert is hidden: the messages already appear under the fields.
  */
 export function FormDialog({
                              title,
@@ -16,6 +20,8 @@ export function FormDialog({
                              onSubmit,
                              onClose,
                              submitDisabled = false,
+                             noValidate = false,
+                             fieldNames,
                              children,
                            }: {
   title: string;
@@ -25,6 +31,8 @@ export function FormDialog({
   onSubmit: () => void;
   onClose: () => void;
   submitDisabled?: boolean;
+  noValidate?: boolean;
+  fieldNames?: readonly string[];
   children: ReactNode;
 }) {
   const formId = useId();
@@ -34,10 +42,15 @@ export function FormDialog({
     onSubmit();
   }
 
+  const perField = Object.keys(fieldErrors(error));
+  const shownUnderFields =
+      fieldNames != null && perField.length > 0 && perField.every((name) => fieldNames.includes(name));
+
   return (
       <Dialog
           title={title}
           onClose={onClose}
+          dismissible={!pending}
           footer={
             <>
               <Button variant="secondary" onClick={onClose} disabled={pending}>
@@ -49,8 +62,8 @@ export function FormDialog({
             </>
           }
       >
-        <form id={formId} onSubmit={handleSubmit} className="flex flex-col gap-4">
-          {error != null && <Alert>{errorMessage(error)}</Alert>}
+        <form id={formId} onSubmit={handleSubmit} noValidate={noValidate} className="flex flex-col gap-4">
+          {error != null && !shownUnderFields && <Alert>{errorMessage(error)}</Alert>}
           {children}
         </form>
       </Dialog>

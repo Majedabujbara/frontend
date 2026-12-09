@@ -1,14 +1,22 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { SelectField, TextField } from "@/components/ui/Field";
 import { FormDialog } from "@/components/ui/FormDialog";
 import { fieldErrors } from "@/lib/errors";
 import { useFormValues } from "@/lib/useFormValues";
 import { useMutation } from "@/lib/useMutation";
+import { validateFields } from "@/lib/validateFields";
 import type { FormField } from "./resource";
 
 /**
  * A create/edit form described by `fields`. Values are trimmed (except
- * passwords) before `onSubmit`; backend field errors appear under each field.
+ * passwords) before `onSubmit`.
+ *
+ * Validation messages appear under each field, not at the top:
+ * - on submit, every field is checked against its constraints (required,
+ *   lengths, pattern, number range); nothing is sent while any field is invalid,
+ *   and the messages update as the user types;
+ * - backend per-field errors (400/409) are shown under their field until that
+ *   field is changed.
  */
 export function ResourceFormDialog<V extends Record<string, string>, R>({
                                                                           title,
@@ -32,8 +40,24 @@ export function ResourceFormDialog<V extends Record<string, string>, R>({
   submitDisabled?: boolean;
 }) {
   const { values, bind } = useFormValues(initialValues);
+  /** Values at the last submit attempt; null until the user first submits. */
+  const [submittedValues, setSubmittedValues] = useState<V | null>(null);
   const save = useMutation(() => onSubmit(trimmed(values, fields)));
-  const errors = fieldErrors(save.error);
+
+  const clientErrors = submittedValues ? validateFields(values, fields) : {};
+  const serverErrors = fieldErrors(save.error);
+  const errors: Record<string, string> = {};
+  for (const { name } of fields) {
+    const unchangedSinceSubmit = submittedValues != null && submittedValues[name] === values[name];
+    const message = clientErrors[name] ?? (unchangedSinceSubmit ? serverErrors[name] : undefined);
+    if (message) errors[name] = message;
+  }
+
+  function handleSubmit() {
+    setSubmittedValues(values);
+    if (Object.keys(validateFields(values, fields)).length > 0) return;
+    save.run().then(onSaved, () => undefined);
+  }
 
   return (
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4 transition-opacity duration-200">
@@ -45,7 +69,9 @@ export function ResourceFormDialog<V extends Record<string, string>, R>({
               error={save.error}
               submitDisabled={submitDisabled}
               onClose={onClose}
-              onSubmit={() => save.run().then(onSaved, () => undefined)}
+              noValidate
+              fieldNames={fields.map((f) => f.name)}
+              onSubmit={handleSubmit}
           >
             {notice}
             {fields.map(({ name, type = "text", options = [], ...constraints }) =>

@@ -3,20 +3,27 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 /**
  * Modal built on the native <dialog> element (focus trapping, Escape, top layer).
  * Mount it only while open: `{isOpen && <Dialog …/>}` so its state resets each time.
+ *
+ * Clicking the dimmed backdrop or pressing Escape calls `onClose`, unless
+ * `dismissible` is false (e.g. while a save or delete is in progress).
  */
 export function Dialog({
   title,
   onClose,
   children,
   footer,
+  dismissible = true,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  dismissible?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  /** True when the current mouse press started on the backdrop (not inside the box). */
+  const pressStartedOnBackdrop = useRef(false);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -30,7 +37,18 @@ export function Dialog({
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        if (dismissible) onClose();
+      }}
+      // The box's content fills the <dialog>, so an event whose target is the
+      // <dialog> itself happened on the backdrop. Require both press and release
+      // there so a text selection dragged out of the box does not close it.
+      onMouseDown={(event) => {
+        pressStartedOnBackdrop.current = event.target === event.currentTarget;
+      }}
+      onClick={(event) => {
+        const onBackdrop = pressStartedOnBackdrop.current && event.target === event.currentTarget;
+        pressStartedOnBackdrop.current = false;
+        if (onBackdrop && dismissible) onClose();
       }}
       className="m-auto w-full max-w-lg rounded-2xl border border-line bg-white p-0 text-ink shadow-xl backdrop:bg-ink/40"
     >
