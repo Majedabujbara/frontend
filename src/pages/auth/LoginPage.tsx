@@ -40,9 +40,19 @@ export function LoginPage() {
 
     return (
         <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
-            <div>
-                <h1 className="text-xl font-semibold">Sign in</h1>
-                <p className="mt-1 text-sm text-muted">Welcome back to campus dining.</p>
+            <div className="flex flex-col items-center text-center">
+                <img
+                    src="/logo.png"
+                    alt="Campus Cafe logo"
+                    className="mb-3 h-28 w-28 rounded-2xl object-contain drop-shadow-sm"
+                />
+                <span className="mb-2 inline-flex items-center rounded-full bg-sand px-3 py-1 text-xs font-semibold text-brand">
+                    University Dining Portal
+                </span>
+                <h1 className="text-2xl font-bold tracking-tight text-ink">Welcome back</h1>
+                <p className="mt-1 text-sm text-muted">
+                    Sign in to order ahead from your campus cafeteria.
+                </p>
             </div>
 
             {state.notice && !error && <Alert tone="info">{state.notice}</Alert>}
@@ -65,13 +75,17 @@ export function LoginPage() {
                 error={errors.password}
             />
 
-            <Button type="submit" disabled={submitting}>
+            <Button
+                type="submit"
+                disabled={submitting}
+                className="w-full !border-transparent !bg-[#E05A2B] !text-white shadow-sm transition-all hover:!bg-[#C24B22] active:scale-[0.99]"
+            >
                 {submitting ? "Signing in…" : "Sign in"}
             </Button>
 
             <p className="text-center text-sm text-muted">
                 New here?{" "}
-                <Link to={paths.register} className="font-medium text-brand hover:underline">
+                <Link to={paths.register} className="font-semibold text-brand hover:underline">
                     Create an account
                 </Link>
             </p>

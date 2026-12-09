@@ -36,15 +36,24 @@ export function AppLayout() {
   return (
       <div className="flex min-h-dvh w-full bg-(--bg)">
         <aside className="sticky top-0 flex h-dvh w-64 shrink-0 flex-col bg-(--sidebar) px-4 py-6 text-(--sidebar-text)">
-          <div className="mb-6 flex shrink-0 items-center gap-3 px-2">
+          <div className="mb-6 flex shrink-0 items-center gap-3 rounded-2xl border border-white/15 bg-white/10 px-3 py-2.5 shadow-xs">
             <img
                 src="/logo.png"
                 alt="Luqmatna"
                 className="size-10 shrink-0 rounded-xl bg-white object-contain p-1 shadow-xs"
             />
-            {/* spell-checker:disable-next-line */}
-            <p className="text-lg font-semibold tracking-tight text-white">Luqmatna</p>
+            <div className="min-w-0">
+              {/* spell-checker:disable-next-line */}
+              <p className="truncate text-base font-bold tracking-tight text-white">Luqmatna</p>
+              <p className="truncate text-[11px] font-medium text-(--sidebar-text)/85">
+                Campus Dining
+              </p>
+            </div>
           </div>
+
+          <p className="mb-2 px-3.5 text-[11px] font-semibold tracking-wider text-(--sidebar-text)/70 uppercase">
+            Navigation
+          </p>
 
           <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-0.5">
             {navigationFor(user).map((item) => {
@@ -54,31 +63,48 @@ export function AppLayout() {
                       key={item.to}
                       to={item.to}
                       end
-                      className={`block shrink-0 rounded-xl px-3.5 py-2.5 text-sm outline-none transition-colors duration-150 ${
+                      className={`group flex shrink-0 items-center justify-between rounded-xl px-3.5 py-2.5 text-sm outline-none transition-all duration-150 ${
                           active
-                              ? "bg-(--sidebar-active) font-semibold text-white shadow-xs"
+                              ? "bg-(--sidebar-active) font-semibold text-white shadow-xs ring-1 ring-white/20"
                               : "text-(--sidebar-text) hover:bg-white/10 hover:text-white"
                       }`}
                   >
-                    {item.label}
+                    <span className="truncate">{item.label}</span>
+                    <span
+                        className={`size-2 rounded-full transition-opacity ${
+                            active
+                                ? "bg-[#E05A2B] opacity-100"
+                                : "bg-white/50 opacity-0 group-hover:opacity-100"
+                        }`}
+                    />
                   </NavLink>
               );
             })}
           </nav>
 
-          <div className="mt-4 flex shrink-0 flex-col gap-3 border-t border-white/15 bg-(--sidebar) pt-4">
+          <div className="mt-4 flex shrink-0 flex-col gap-3 border-t border-white/15 bg-(--sidebar)/60 pt-4">
             <Link
                 to={paths.profile}
-                className="rounded-xl px-3 py-2 outline-none transition-colors duration-150 hover:bg-white/10"
+                className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 outline-none transition-all duration-150 hover:border-white/20 hover:bg-white/10"
             >
-              <span className="block truncate text-sm font-medium text-white">{user.fullName}</span>
-              <span className="block text-xs text-(--sidebar-text)">{roleLabels[user.role]}</span>
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#E05A2B] text-xs font-bold text-white shadow-xs">
+                {user.fullName?.trim()?.charAt(0)?.toUpperCase() || "U"}
+              </div>
+              <div className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold text-white">
+                  {user.fullName}
+                </span>
+                <span className="block truncate text-xs text-(--sidebar-text)/85">
+                  {roleLabels[user.role]}
+                </span>
+              </div>
             </Link>
+
             <Button
                 variant="secondary"
                 onClick={handleLogout}
                 disabled={signingOut}
-                className="border-white/20 bg-white/10 text-white hover:bg-white/15"
+                className="w-full border-white/20 bg-white/10 text-white hover:border-[#E05A2B] hover:bg-[#E05A2B] hover:text-white"
             >
               {signingOut ? "Signing out…" : "Sign out"}
             </Button>
