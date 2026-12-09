@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { historyStore } from "@/app/history";
-import { usersApi, type User } from "@/api/users";
+import { adminApi, type Customer } from "@/api/admin";
 import { useCurrentUser } from "@/auth/AuthContext";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Dialog } from "@/components/ui/Dialog";
@@ -13,13 +13,13 @@ import { useAsync } from "@/lib/useAsync";
 export function CustomerPage() {
     const user = useCurrentUser();
     const toast = useToast();
-    const [viewing, setViewing] = useState<User | null>(null);
-    const [deleting, setDeleting] = useState<User | null>(null);
+    const [viewing, setViewing] = useState<Customer | null>(null);
+    const [deleting, setDeleting] = useState<Customer | null>(null);
 
-    const list = useAsync<User[]>(async (signal) => {
-        const allUsers = await usersApi.list(signal);
-        return allUsers.filter((u) => u.roleName === "CUSTOMER");
-    }, []);
+    const list = useAsync<Customer[]>(
+        (signal) => adminApi.customers.list(signal),
+        [],
+    );
 
     function doneDelete(message: string) {
         toast.success(message);
@@ -27,27 +27,27 @@ export function CustomerPage() {
         list.reload();
     }
 
-    const columns: Column<User>[] = [
-        { header: "Name", cell: (c: User) => c.fullName, className: "font-medium" },
-        { header: "Email", cell: (c: User) => c.email },
-        { header: "Phone", cell: (c: User) => c.phone },
+    const columns: Column<Customer>[] = [
+        { header: "Name", cell: (c: Customer) => c.fullName, className: "font-medium" },
+        { header: "Email", cell: (c: Customer) => c.email },
+        { header: "Phone", cell: (c: Customer) => c.phone },
     ];
 
     return (
         <ResourcePage
             title="Customers"
-            description="Registered customer accounts."
+            description="Active customer accounts."
             list={list}
             onRetry={list.reload}
             table={{
                 columns,
-                rowId: (c: User) => c.personId,
-                searchFields: (c: User) => [c.fullName, c.email, c.phone],
+                rowId: (c: Customer) => c.personId,
+                searchFields: (c: Customer) => [c.fullName, c.email, c.phone],
                 searchPlaceholder: "Search by name, email or phone",
-                empty: { title: "No customers yet", hint: "Customer accounts will appear once registered." },
+                empty: { title: "No active customers" },
                 rowActions: [
-                    { label: "View", onClick: (c: User) => setViewing(c) },
-                    { label: "Delete", tone: "danger", onClick: (c: User) => setDeleting(c) },
+                    { label: "View", onClick: (c: Customer) => setViewing(c) },
+                    { label: "Delete", tone: "danger", onClick: (c: Customer) => setDeleting(c) },
                 ],
             }}
         >
@@ -80,7 +80,7 @@ export function CustomerPage() {
                         </div>
                         <div className="flex justify-between gap-4">
                             <dt className="text-muted">Role</dt>
-                            <dd className="font-medium text-ink">{viewing.roleName}</dd>
+                            <dd className="font-medium text-ink">{viewing.roleName ?? "CUSTOMER"}</dd>
                         </div>
                     </dl>
                 </Dialog>
@@ -92,7 +92,7 @@ export function CustomerPage() {
                     confirmLabel="Delete customer"
                     onClose={() => setDeleting(null)}
                     onConfirm={async () => {
-                        await usersApi.remove(deleting.personId);
+                        await adminApi.customers.remove(deleting.personId);
                         if (user.role === "ADMIN") {
                             historyStore.markAdminTargetUnavailable(deleting.fullName, "CUSTOMER");
                             historyStore.recordAdminAction({
