@@ -37,7 +37,7 @@ export function homePathFor(user: { role: Role; cafeteriaId: number | null }): s
     case "ADMIN":
       return paths.overview;
     case "EMPLOYEE":
-      return user.cafeteriaId != null ? paths.cafeteria(user.cafeteriaId) : paths.cafeterias;
+      return user.cafeteriaId != null ? paths.employeeOrders : paths.cafeterias;
     case "CUSTOMER":
       return paths.cafeterias;
   }

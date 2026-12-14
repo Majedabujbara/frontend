@@ -50,18 +50,18 @@ export const router = createBrowserRouter([
             element: <CafeteriaMenuPage />,
           },
 
-          // EMPLOYEE inventory & stock history
+          // EMPLOYEE routes
           {
             element: <RequireRole roles={["EMPLOYEE"]} />,
             children: [
-              { path: paths.inventory, element: <InventoryPage /> },
-              { path: paths.employeeStockHistory, element: <EmployeeStockHistoryPage /> },
               { path: paths.employeeOrders, element: <EmployeeOrdersPage /> },
               { path: paths.employeeReceipts, element: <EmployeeReceiptsPage /> },
+              { path: paths.inventory, element: <InventoryPage /> },
+              { path: paths.employeeStockHistory, element: <EmployeeStockHistoryPage /> },
             ],
           },
 
-          // CUSTOMER & EMPLOYEE/ADMIN history routes
+          // CUSTOMER routes
           {
             element: <RequireRole roles={["CUSTOMER"]} />,
             children: [
@@ -70,6 +70,8 @@ export const router = createBrowserRouter([
               { path: paths.myReceipts, element: <MyReceiptsPage /> },
             ],
           },
+
+          // Shared history
           {
             element: <RequireRole roles={["ADMIN", "EMPLOYEE"]} />,
             children: [{ path: paths.adminHistory, element: <AdminHistoryPage /> }],

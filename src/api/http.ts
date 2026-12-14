@@ -2,7 +2,7 @@
  * Single HTTP entry point for talking to the Spring backend.
  *
  * Error contract (backend GlobalExceptionHandler.ApiErrorResponse):
- *   { message: string, errors?: Record<field, message> }
+ *   { code?: string, message: string, errors?: Record<field, message> }
  * The security entry point returns { status, error, message } for 401,
  * and LogoutController returns { error } on failure; all are normalized into ApiError.
  */
@@ -12,13 +12,21 @@ const BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? "";
 export class ApiError extends Error {
   /** HTTP status, or 0 when the server could not be reached. */
   readonly status: number;
+  /** Error code from backend (e.g. INSUFFICIENT_STOCK, INVALID_ORDER_STATE). */
+  readonly code?: string;
   /** Per-field validation messages (400 "Validation failed"). */
   readonly fieldErrors: Readonly<Record<string, string>>;
 
-  constructor(status: number, message: string, fieldErrors: Record<string, string> = {}) {
+  constructor(
+      status: number,
+      message: string,
+      fieldErrors: Record<string, string> = {},
+      code?: string,
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.code = code;
     this.fieldErrors = fieldErrors;
   }
 }
@@ -92,11 +100,17 @@ async function parse<T>(response: Response): Promise<T> {
   const payload: unknown = text ? safeJson(text) : undefined;
 
   if (!response.ok) {
-    const body = (payload ?? {}) as { message?: string; error?: string; errors?: Record<string, string> };
+    const body = (payload ?? {}) as {
+      code?: string;
+      message?: string;
+      error?: string;
+      errors?: Record<string, string>;
+    };
     throw new ApiError(
         response.status,
         body.message ?? body.error ?? `Request failed (${response.status})`,
         body.errors ?? {},
+        body.code,
     );
   }
 
