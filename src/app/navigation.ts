@@ -22,20 +22,21 @@ export function navigationFor(user: CurrentUser): NavItem[] {
       return [
         { label: "My cafeteria", to: paths.cafeterias },
         ...(user.cafeteriaId != null
-            ? [
+          ? [
               { label: "Orders", to: paths.employeeOrders },
               { label: "Receipts", to: paths.employeeReceipts },
               { label: "Inventory", to: paths.inventory },
               { label: "Stock History", to: paths.employeeStockHistory },
               { label: "Menu", to: paths.cafeteriaMenu(user.cafeteriaId) },
             ]
-            : [{ label: "Stock History", to: paths.employeeStockHistory }]),
+          : [{ label: "Stock History", to: paths.employeeStockHistory }]),
         { label: "History", to: paths.adminHistory },
       ];
     case "CUSTOMER":
       return [
         { label: "Cafeterias", to: paths.cafeterias },
-        { label: "My Orders", to: paths.customerOrders },
+        { label: "My orders", to: paths.myOrders },
+        { label: "My receipts", to: paths.myReceipts },
         { label: "History", to: paths.customerHistory },
       ];
   }
