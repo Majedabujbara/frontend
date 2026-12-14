@@ -12,6 +12,10 @@ import { LoginPage } from "@/pages/auth/LoginPage";
 import { RegisterPage } from "@/pages/auth/RegisterPage";
 import { CafeteriaMenuPage } from "@/pages/customer/CafeteriaMenuPage";
 import { CustomerHistoryPage } from "@/pages/customer/CustomerHistoryPage";
+import { MyOrdersPage } from "@/pages/customer/MyOrdersPage";
+import { MyReceiptsPage } from "@/pages/customer/MyReceiptsPage";
+import { EmployeeOrdersPage } from "@/pages/employee/EmployeeOrdersPage";
+import { EmployeeReceiptsPage } from "@/pages/employee/EmployeeReceiptsPage";
 import { EmployeeStockHistoryPage } from "@/pages/employee/EmployeeStockHistoryPage";
 import { InventoryPage } from "@/pages/employee/InventoryPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
@@ -52,13 +56,19 @@ export const router = createBrowserRouter([
             children: [
               { path: paths.inventory, element: <InventoryPage /> },
               { path: paths.employeeStockHistory, element: <EmployeeStockHistoryPage /> },
+              { path: paths.employeeOrders, element: <EmployeeOrdersPage /> },
+              { path: paths.employeeReceipts, element: <EmployeeReceiptsPage /> },
             ],
           },
 
           // CUSTOMER & EMPLOYEE/ADMIN history routes
           {
             element: <RequireRole roles={["CUSTOMER"]} />,
-            children: [{ path: paths.customerHistory, element: <CustomerHistoryPage /> }],
+            children: [
+              { path: paths.customerHistory, element: <CustomerHistoryPage /> },
+              { path: paths.myOrders, element: <MyOrdersPage /> },
+              { path: paths.myReceipts, element: <MyReceiptsPage /> },
+            ],
           },
           {
             element: <RequireRole roles={["ADMIN", "EMPLOYEE"]} />,

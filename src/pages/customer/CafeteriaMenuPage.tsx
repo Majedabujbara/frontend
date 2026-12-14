@@ -9,6 +9,12 @@ import {
 import { inventoryApi } from "@/api/inventory";
 import { itemsApi } from "@/api/items";
 import { useCurrentUser } from "@/auth/AuthContext";
+import {
+    MAX_ORDER_QUANTITY,
+    OrderCartPanel,
+    validateOrderQuantity,
+    type CartLine,
+} from "@/components/orders/OrderCartPanel";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -29,6 +35,46 @@ export function CafeteriaMenuPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<unknown>(null);
     const [reloadKey, setReloadKey] = useState(0);
+
+    // CUSTOMER only: the order being built and the quantity typed on each menu card.
+    const isCustomer = user.role === "CUSTOMER";
+    const [cart, setCart] = useState<CartLine[]>([]);
+    const [quantityInputs, setQuantityInputs] = useState<Record<number, string>>({});
+    const [quantityErrors, setQuantityErrors] = useState<Record<number, string>>({});
+
+    // Start a fresh order when moving to another cafeteria's menu.
+    useEffect(() => {
+        setCart([]);
+        setQuantityInputs({});
+        setQuantityErrors({});
+    }, [cafeteriaId]);
+
+    function addToCart(item: CafeteriaMenuItem, itemId: number) {
+        const raw = quantityInputs[itemId] ?? "1";
+        const problem = validateOrderQuantity(raw);
+        if (problem) {
+            setQuantityErrors((current) => ({ ...current, [itemId]: problem }));
+            return;
+        }
+        const quantity = Number(raw.trim());
+        const existing = cart.find((line) => line.itemId === itemId);
+        if (existing && existing.quantity + quantity > MAX_ORDER_QUANTITY) {
+            setQuantityErrors((current) => ({
+                ...current,
+                [itemId]: `You can order at most ${MAX_ORDER_QUANTITY} of one item.`,
+            }));
+            return;
+        }
+        setQuantityErrors((current) => ({ ...current, [itemId]: "" }));
+        setQuantityInputs((current) => ({ ...current, [itemId]: "1" }));
+        setCart((current) =>
+            existing
+                ? current.map((line) =>
+                      line.itemId === itemId ? { ...line, quantity: line.quantity + quantity } : line,
+                  )
+                : [...current, { itemId, name: item.name, price: item.price, quantity }],
+        );
+    }
 
     useEffect(() => {
         if (cafeteriaId == null) {
@@ -167,6 +213,22 @@ export function CafeteriaMenuPage() {
                         </div>
                     </section>
 
+                    {isCustomer && (
+                        <OrderCartPanel
+                            cafeteriaId={cafeteriaId}
+                            lines={cart}
+                            onChangeQuantity={(itemId, quantity) =>
+                                setCart((current) =>
+                                    current.map((line) => (line.itemId === itemId ? { ...line, quantity } : line)),
+                                )
+                            }
+                            onRemove={(itemId) =>
+                                setCart((current) => current.filter((line) => line.itemId !== itemId))
+                            }
+                            onPlaced={() => setCart([])}
+                        />
+                    )}
+
                     <section className="space-y-3">
                         <h3 className="text-base font-semibold text-ink">Menu</h3>
                         {menuItems.length === 0 ? (
@@ -200,6 +262,44 @@ export function CafeteriaMenuPage() {
                                                 </div>
                                                 <p className="mt-2 text-sm font-medium text-ink">{formatPrice(item.price)}</p>
                                             </div>
+                                            {isCustomer && isAvailable && item.itemId != null && (
+                                                <div className="mt-3">
+                                                    <div className="flex items-center gap-2">
+                                                        <input
+                                                            type="text"
+                                                            inputMode="numeric"
+                                                            maxLength={5}
+                                                            aria-label={`Quantity of ${item.name}`}
+                                                            aria-invalid={quantityErrors[item.itemId] ? true : undefined}
+                                                            value={quantityInputs[item.itemId] ?? "1"}
+                                                            onChange={(event) => {
+                                                                const itemId = item.itemId!;
+                                                                setQuantityInputs((current) => ({
+                                                                    ...current,
+                                                                    [itemId]: event.target.value,
+                                                                }));
+                                                                setQuantityErrors((current) => ({
+                                                                    ...current,
+                                                                    [itemId]: validateOrderQuantity(event.target.value) ?? "",
+                                                                }));
+                                                            }}
+                                                            className="w-20 rounded-xl border border-(--line) bg-white px-3 py-1.5 text-sm text-ink"
+                                                        />
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            onClick={() => addToCart(item, item.itemId!)}
+                                                        >
+                                                            Add to order
+                                                        </Button>
+                                                    </div>
+                                                    {quantityErrors[item.itemId] && (
+                                                        <p className="mt-1 text-xs text-rose-700">
+                                                            {quantityErrors[item.itemId]}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            )}
                                         </div>
                                     );
                                 })}

@@ -23,6 +23,8 @@ export function navigationFor(user: CurrentUser): NavItem[] {
         { label: "My cafeteria", to: paths.cafeterias },
         ...(user.cafeteriaId != null
             ? [
+              { label: "Orders", to: paths.employeeOrders },
+              { label: "Receipts", to: paths.employeeReceipts },
               { label: "Inventory", to: paths.inventory },
               { label: "Stock History", to: paths.employeeStockHistory },
               { label: "Menu", to: paths.cafeteriaMenu(user.cafeteriaId) },
@@ -33,6 +35,8 @@ export function navigationFor(user: CurrentUser): NavItem[] {
     case "CUSTOMER":
       return [
         { label: "Cafeterias", to: paths.cafeterias },
+        { label: "My orders", to: paths.myOrders },
+        { label: "My receipts", to: paths.myReceipts },
         { label: "History", to: paths.customerHistory },
       ];
   }

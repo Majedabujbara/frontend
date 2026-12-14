@@ -38,7 +38,7 @@ export function setAuthHandler(handler: AuthHandler): void {
   authHandler = handler;
 }
 
-type HttpMethod = "GET" | "POST" | "PUT" | "DELETE";
+type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export interface RequestOptions {
   method?: HttpMethod;
