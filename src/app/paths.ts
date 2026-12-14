@@ -13,16 +13,10 @@ export const paths = {
   customers: "/customers",
   adminHistory: "/history",
   customerHistory: "/my-history",
-  /** CUSTOMER: customer's own orders and receipts. */
-  customerOrders: "/my-orders",
   /** EMPLOYEE: stock of the employee's own cafeteria. */
   inventory: "/inventory",
   /** EMPLOYEE: stock replenishment history. */
   employeeStockHistory: "/employee/stock-history",
-  /** EMPLOYEE: cafeteria orders management. */
-  employeeOrders: "/employee/orders",
-  /** EMPLOYEE: cafeteria issued receipts. */
-  employeeReceipts: "/employee/receipts",
   cafeteriaMenu: (cafeteriaId: number) => `/cafeterias/${cafeteriaId}/menu`,
   /** A record's details open as a dialog on its list page (?view=<id>). */
   cafeteria: (id: number) => `/cafeterias?view=${id}`,
@@ -37,7 +31,7 @@ export function homePathFor(user: { role: Role; cafeteriaId: number | null }): s
     case "ADMIN":
       return paths.overview;
     case "EMPLOYEE":
-      return user.cafeteriaId != null ? paths.employeeOrders : paths.cafeterias;
+      return user.cafeteriaId != null ? paths.cafeteria(user.cafeteriaId) : paths.cafeterias;
     case "CUSTOMER":
       return paths.cafeterias;
   }
