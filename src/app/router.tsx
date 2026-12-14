@@ -12,8 +12,7 @@ import { LoginPage } from "@/pages/auth/LoginPage";
 import { RegisterPage } from "@/pages/auth/RegisterPage";
 import { CafeteriaMenuPage } from "@/pages/customer/CafeteriaMenuPage";
 import { CustomerHistoryPage } from "@/pages/customer/CustomerHistoryPage";
-import { MyOrdersPage } from "@/pages/customer/MyOrdersPage";
-import { MyReceiptsPage } from "@/pages/customer/MyReceiptsPage";
+import { CustomerOrdersPage } from "@/pages/customer/CustomerOrdersPage";
 import { EmployeeOrdersPage } from "@/pages/employee/EmployeeOrdersPage";
 import { EmployeeReceiptsPage } from "@/pages/employee/EmployeeReceiptsPage";
 import { EmployeeStockHistoryPage } from "@/pages/employee/EmployeeStockHistoryPage";
@@ -65,9 +64,8 @@ export const router = createBrowserRouter([
           {
             element: <RequireRole roles={["CUSTOMER"]} />,
             children: [
+              { path: paths.customerOrders, element: <CustomerOrdersPage /> },
               { path: paths.customerHistory, element: <CustomerHistoryPage /> },
-              { path: paths.myOrders, element: <MyOrdersPage /> },
-              { path: paths.myReceipts, element: <MyReceiptsPage /> },
             ],
           },
 

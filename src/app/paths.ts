@@ -13,16 +13,16 @@ export const paths = {
   customers: "/customers",
   adminHistory: "/history",
   customerHistory: "/my-history",
+  /** CUSTOMER: customer's own orders and receipts. */
+  customerOrders: "/my-orders",
   /** EMPLOYEE: stock of the employee's own cafeteria. */
   inventory: "/inventory",
   /** EMPLOYEE: stock replenishment history. */
   employeeStockHistory: "/employee/stock-history",
-  /** CUSTOMER: the customer's own orders and receipts. */
-  myOrders: "/my-orders",
-  myReceipts: "/my-receipts",
-  /** EMPLOYEE: orders and receipts of the employee's own cafeteria. */
-  employeeOrders: "/orders",
-  employeeReceipts: "/receipts",
+  /** EMPLOYEE: cafeteria orders management. */
+  employeeOrders: "/employee/orders",
+  /** EMPLOYEE: cafeteria issued receipts. */
+  employeeReceipts: "/employee/receipts",
   cafeteriaMenu: (cafeteriaId: number) => `/cafeterias/${cafeteriaId}/menu`,
   /** A record's details open as a dialog on its list page (?view=<id>). */
   cafeteria: (id: number) => `/cafeterias?view=${id}`,
