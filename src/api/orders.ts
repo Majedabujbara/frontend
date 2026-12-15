@@ -99,8 +99,25 @@ export const ordersApi = {
         });
     },
 
+    myReceipts(signal?: AbortSignal): Promise<ReceiptResponse[]> {
+        return request<ReceiptResponse[]>("/api/customer/receipts", { signal });
+    },
+
+    getReceiptById(receiptId: number, signal?: AbortSignal): Promise<ReceiptResponse> {
+        return request<ReceiptResponse>(`/api/customer/receipts/${receiptId}`, { signal });
+    },
+
+    async getReceiptByOrderId(orderId: number, signal?: AbortSignal): Promise<ReceiptResponse> {
+        const receipts = await request<ReceiptResponse[]>("/api/customer/receipts", { signal });
+        const match = receipts.find((r) => r.orderId === orderId);
+        if (!match) {
+            throw new ApiError(404, `Receipt not found for order #${orderId}`);
+        }
+        return request<ReceiptResponse>(`/api/customer/receipts/${match.receiptId}`, { signal });
+    },
+
     getReceipt(orderId: number, signal?: AbortSignal): Promise<ReceiptResponse> {
-        return request<ReceiptResponse>(`/api/orders/${orderId}/receipt`, { signal });
+        return this.getReceiptByOrderId(orderId, signal);
     },
 
     // --- Employee APIs ---
