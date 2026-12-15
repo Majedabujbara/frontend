@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-    getErrorCode,
+    isConflict,
     ordersApi,
     type ConfirmPaymentResponse,
     type OrderResponse,
@@ -17,9 +17,12 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Spinner } from "@/components/ui/Spinner";
 import { useToast } from "@/components/ui/Toast";
 import { errorMessage } from "@/lib/errors";
-import { formatDate, formatPrice } from "@/lib/format";
+import { formatDateTime, formatPrice } from "@/lib/format";
 
 type StatusFilter = "ALL" | OrderStatus;
+
+/** An order action waiting for the employee's confirmation. */
+type PendingAction = { kind: "accept" | "cancel" | "pay"; order: OrderResponse };
 
 const STATUS_FILTERS: StatusFilter[] = ["ALL", "PENDING", "ACCEPTED", "COMPLETED", "CANCELLED"];
 
@@ -45,7 +48,7 @@ export function EmployeeOrdersPage() {
     const [reloadKey, setReloadKey] = useState(0);
 
     const [busyOrderId, setBusyOrderId] = useState<number | null>(null);
-    const [cancelTarget, setCancelTarget] = useState<OrderResponse | null>(null);
+    const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
 
     const [selectedOrder, setSelectedOrder] = useState<OrderResponse | null>(null);
     const [detailsLoading, setDetailsLoading] = useState(false);
@@ -79,50 +82,37 @@ export function EmployeeOrdersPage() {
         return () => controller.abort();
     }, [statusFilter, reloadKey]);
 
-    function notifyError(err: unknown) {
-        const code = getErrorCode(err);
-        const msg = errorMessage(err);
-        toast.error(code ? `${msg} (${code})` : msg);
-    }
-
-    async function runAccept(order: OrderResponse) {
+    /**
+     * Runs the confirmed action. Other errors stay inside the dialog; a 409 means the
+     * order changed meanwhile (e.g. the customer cancelled it), so the dialog closes and
+     * the list reloads to show its real status.
+     */
+    async function runPendingAction(): Promise<void> {
+        if (!pendingAction) return;
+        const { kind, order } = pendingAction;
         setBusyOrderId(order.orderId);
         try {
-            await ordersApi.acceptOrder(order.orderId);
-            toast.success(`Order #${order.orderId} accepted.`);
+            if (kind === "accept") {
+                await ordersApi.acceptOrder(order.orderId);
+                toast.success(`Order #${order.orderId} accepted.`);
+            } else if (kind === "cancel") {
+                await ordersApi.cancelEmployeeOrder(order.orderId);
+                toast.success(`Order #${order.orderId} cancelled.`);
+            } else {
+                const result = await ordersApi.confirmPayment(order.orderId, "CASH");
+                toast.success(`Cash payment confirmed for Order #${order.orderId}.`);
+                setIssuedPayment(result);
+            }
+            setPendingAction(null);
             setReloadKey((k) => k + 1);
         } catch (err) {
-            notifyError(err);
-        } finally {
-            setBusyOrderId(null);
-        }
-    }
-
-    async function runConfirmCancel(): Promise<void> {
-        if (!cancelTarget) return;
-        setBusyOrderId(cancelTarget.orderId);
-        try {
-            await ordersApi.cancelEmployeeOrder(cancelTarget.orderId);
-            toast.success(`Order #${cancelTarget.orderId} cancelled.`);
-            setCancelTarget(null);
-            setReloadKey((k) => k + 1);
-        } catch (err) {
-            notifyError(err);
+            if (isConflict(err)) {
+                toast.error(errorMessage(err));
+                setPendingAction(null);
+                setReloadKey((k) => k + 1);
+                return;
+            }
             throw err;
-        } finally {
-            setBusyOrderId(null);
-        }
-    }
-
-    async function runConfirmCashPayment(order: OrderResponse) {
-        setBusyOrderId(order.orderId);
-        try {
-            const result = await ordersApi.confirmPayment(order.orderId, "CASH");
-            toast.success(`Cash payment confirmed for Order #${order.orderId}.`);
-            setIssuedPayment(result);
-            setReloadKey((k) => k + 1);
-        } catch (err) {
-            notifyError(err);
         } finally {
             setBusyOrderId(null);
         }
@@ -242,7 +232,7 @@ export function EmployeeOrdersPage() {
                                         {order.createdAt && (
                                             <p>
                                                 <span className="text-muted">Created: </span>
-                                                <span className="text-ink">{formatDate(order.createdAt)}</span>
+                                                <span className="text-ink">{formatDateTime(order.createdAt)}</span>
                                             </p>
                                         )}
                                     </div>
@@ -279,9 +269,7 @@ export function EmployeeOrdersPage() {
                                         <>
                                             <Button
                                                 type="button"
-                                                onClick={() => {
-                                                    void runAccept(order);
-                                                }}
+                                                onClick={() => setPendingAction({ kind: "accept", order })}
                                                 disabled={isBusy}
                                             >
                                                 {isBusy ? "Processing…" : "Accept"}
@@ -289,7 +277,7 @@ export function EmployeeOrdersPage() {
                                             <Button
                                                 type="button"
                                                 variant="danger"
-                                                onClick={() => setCancelTarget(order)}
+                                                onClick={() => setPendingAction({ kind: "cancel", order })}
                                                 disabled={isBusy}
                                             >
                                                 Cancel
@@ -300,9 +288,7 @@ export function EmployeeOrdersPage() {
                                     {order.status === "ACCEPTED" && (
                                         <Button
                                             type="button"
-                                            onClick={() => {
-                                                void runConfirmCashPayment(order);
-                                            }}
+                                            onClick={() => setPendingAction({ kind: "pay", order })}
                                             disabled={isBusy}
                                         >
                                             {isBusy ? "Confirming…" : "Confirm Cash Payment"}
@@ -315,17 +301,52 @@ export function EmployeeOrdersPage() {
                 </div>
             )}
 
-            {cancelTarget != null && (
+            {pendingAction?.kind === "accept" && (
                 <ConfirmDialog
-                    title="Cancel Pending Order"
-                    confirmLabel="Confirm Cancel"
-                    onConfirm={runConfirmCancel}
+                    title={`Accept Order #${pendingAction.order.orderId}?`}
+                    confirmLabel="Accept Order"
+                    confirmVariant="primary"
+                    onConfirm={runPendingAction}
                     onClose={() => {
-                        if (busyOrderId == null) setCancelTarget(null);
+                        if (busyOrderId == null) setPendingAction(null);
                     }}
                 >
                     <p>
-                        Cancel Order #{cancelTarget.orderId}? Stock quantities will be restored.
+                        Once accepted, the order can no longer be cancelled; the next step is confirming the
+                        customer&apos;s cash payment.
+                    </p>
+                </ConfirmDialog>
+            )}
+
+            {pendingAction?.kind === "pay" && (
+                <ConfirmDialog
+                    title={`Confirm payment for Order #${pendingAction.order.orderId}?`}
+                    confirmLabel="Confirm Cash Payment"
+                    confirmVariant="primary"
+                    onConfirm={runPendingAction}
+                    onClose={() => {
+                        if (busyOrderId == null) setPendingAction(null);
+                    }}
+                >
+                    <p>
+                        Confirm that the customer paid{" "}
+                        <strong>{formatPrice(pendingAction.order.totalAmount)}</strong> in cash. The order will be
+                        completed and a receipt issued. This cannot be undone.
+                    </p>
+                </ConfirmDialog>
+            )}
+
+            {pendingAction?.kind === "cancel" && (
+                <ConfirmDialog
+                    title="Cancel Pending Order"
+                    confirmLabel="Confirm Cancel"
+                    onConfirm={runPendingAction}
+                    onClose={() => {
+                        if (busyOrderId == null) setPendingAction(null);
+                    }}
+                >
+                    <p>
+                        Cancel Order #{pendingAction.order.orderId}? Stock quantities will be restored.
                     </p>
                 </ConfirmDialog>
             )}
@@ -356,7 +377,7 @@ export function EmployeeOrdersPage() {
                                 {selectedOrder.createdAt && (
                                     <div>
                                         <span className="text-xs text-muted">Created At</span>
-                                        <p className="font-medium text-ink">{formatDate(selectedOrder.createdAt)}</p>
+                                        <p className="font-medium text-ink">{formatDateTime(selectedOrder.createdAt)}</p>
                                     </div>
                                 )}
                                 <div>

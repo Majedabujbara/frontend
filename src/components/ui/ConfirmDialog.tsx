@@ -5,17 +5,22 @@ import { Alert } from "./Alert";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 
-/** Confirmation for destructive actions. Stays open and shows the error if the action fails. */
+/**
+ * Confirmation before an action. Stays open and shows the error if the action fails.
+ * `confirmVariant` defaults to "danger"; use "primary" for non-destructive actions.
+ */
 export function ConfirmDialog({
   title,
   children,
   confirmLabel,
+  confirmVariant = "danger",
   onConfirm,
   onClose,
 }: {
   title: string;
   children: ReactNode;
   confirmLabel: string;
+  confirmVariant?: "danger" | "primary";
   onConfirm: () => Promise<unknown>;
   onClose: () => void;
 }) {
@@ -31,7 +36,7 @@ export function ConfirmDialog({
           <Button variant="secondary" onClick={onClose} disabled={action.pending}>
             Cancel
           </Button>
-          <Button variant="danger" onClick={() => action.run().catch(() => undefined)} disabled={action.pending}>
+          <Button variant={confirmVariant} onClick={() => action.run().catch(() => undefined)} disabled={action.pending}>
             {action.pending ? "Working…" : confirmLabel}
           </Button>
         </>

@@ -15,6 +15,8 @@ export const paths = {
   customerHistory: "/my-history",
   /** CUSTOMER: customer's own orders and receipts. */
   customerOrders: "/my-orders",
+  /** CUSTOMER: every receipt issued for the customer's paid orders. */
+  customerReceipts: "/my-receipts",
   /** EMPLOYEE: stock of the employee's own cafeteria. */
   inventory: "/inventory",
   /** EMPLOYEE: stock replenishment history. */
