@@ -276,9 +276,6 @@ export function CafeteriaMenuPage() {
                                     const isAvailable =
                                         item.available ?? (typeof item.quantity === "number" ? item.quantity > 0 : true);
                                     const qtyInCart = cart[id] ?? 0;
-                                    // The customer menu reports how many are left; stop "+" there.
-                                    const inStock = typeof item.quantity === "number" ? item.quantity : null;
-                                    const atStockLimit = inStock != null && qtyInCart >= inStock;
 
                                     return (
                                         <div
@@ -295,13 +292,10 @@ export function CafeteriaMenuPage() {
                                                                 : "border-rose-300 bg-rose-100 text-rose-800"
                                                         }`}
                                                     >
-                            {isAvailable ? "Available" : "Unavailable"}
+                            {isAvailable ? "Available" : user.role === "CUSTOMER" ? "Not enough quantity" : "Unavailable"}
                           </span>
                                                 </div>
                                                 <p className="mt-2 text-sm font-medium text-ink">{formatPrice(item.price)}</p>
-                                                {user.role === "CUSTOMER" && inStock != null && (
-                                                    <p className="mt-1 text-xs text-muted">{inStock} left</p>
-                                                )}
                                             </div>
 
                                             {user.role === "CUSTOMER" && isAvailable && (
@@ -330,8 +324,6 @@ export function CafeteriaMenuPage() {
                                                                 type="button"
                                                                 variant="secondary"
                                                                 onClick={() => updateQuantity(id, 1)}
-                                                                disabled={atStockLimit}
-                                                                title={atStockLimit ? `Only ${inStock} left` : undefined}
                                                             >
                                                                 +
                                                             </Button>
