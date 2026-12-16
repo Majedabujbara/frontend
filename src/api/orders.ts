@@ -1,5 +1,8 @@
 import { ApiError, request } from "./http";
 
+/** Payment methods the backend accepts when confirming a payment. */
+export type PaymentMethod = "CASH" | "VISA";
+
 export type OrderStatus = "PENDING" | "ACCEPTED" | "COMPLETED" | "CANCELLED";
 
 export interface OrderItemInput {
@@ -37,7 +40,7 @@ export interface ReceiptResponse {
     cafeteriaName: string;
     items?: OrderItemResponse[];
     totalAmount: number;
-    paymentMethod: "CASH" | string;
+    paymentMethod: PaymentMethod | string;
     paymentDateTime?: string;
     issuedAt?: string;
 }
@@ -142,7 +145,7 @@ export const ordersApi = {
 
     confirmPayment(
         orderId: number,
-        paymentMethod: "CASH" = "CASH",
+        paymentMethod: PaymentMethod = "CASH",
         signal?: AbortSignal,
     ): Promise<ConfirmPaymentResponse> {
         return request<ConfirmPaymentResponse>(`/api/employee/orders/${orderId}/confirm-payment`, {
