@@ -18,17 +18,11 @@ import { Spinner } from "@/components/ui/Spinner";
 import { useToast } from "@/components/ui/Toast";
 import { errorMessage } from "@/lib/errors";
 import { formatDateTime, formatPrice } from "@/lib/format";
-import type { PaymentMethod } from "@/api/orders";
 
 type StatusFilter = "ALL" | OrderStatus;
 
 /** An order action waiting for the employee's confirmation. */
 type PendingAction = { kind: "accept" | "cancel" | "pay"; order: OrderResponse };
-
-const PAYMENT_METHODS: { value: PaymentMethod; label: string }[] = [
-    { value: "CASH", label: "Cash" },
-    { value: "VISA", label: "Visa" },
-];
 
 const STATUS_FILTERS: StatusFilter[] = ["ALL", "PENDING", "ACCEPTED", "COMPLETED", "CANCELLED"];
 
@@ -55,8 +49,6 @@ export function EmployeeOrdersPage() {
 
     const [busyOrderId, setBusyOrderId] = useState<number | null>(null);
     const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
-    /** The method chosen in the payment dialog; reset to Cash each time the dialog opens. */
-    const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("CASH");
 
     const [selectedOrder, setSelectedOrder] = useState<OrderResponse | null>(null);
     const [detailsLoading, setDetailsLoading] = useState(false);
@@ -107,9 +99,8 @@ export function EmployeeOrdersPage() {
                 await ordersApi.cancelEmployeeOrder(order.orderId);
                 toast.success(`Order #${order.orderId} cancelled.`);
             } else {
-                const result = await ordersApi.confirmPayment(order.orderId, paymentMethod);
-                const methodLabel = paymentMethod === "VISA" ? "Visa" : "Cash";
-                toast.success(`${methodLabel} payment confirmed for Order #${order.orderId}.`);
+                const result = await ordersApi.confirmPayment(order.orderId, "CASH");
+                toast.success(`Cash payment confirmed for Order #${order.orderId}.`);
                 setIssuedPayment(result);
             }
             setPendingAction(null);
@@ -145,7 +136,7 @@ export function EmployeeOrdersPage() {
         <>
             <PageHeader
                 title="Cafeteria Orders"
-                description="Manage incoming orders for your assigned cafeteria: accept, cancel pending orders, or confirm payment."
+                description="Manage incoming orders for your assigned cafeteria: accept, cancel pending orders, or confirm cash payment."
                 actions={
                     <div className="flex items-center gap-2">
                         <Button
@@ -297,13 +288,10 @@ export function EmployeeOrdersPage() {
                                     {order.status === "ACCEPTED" && (
                                         <Button
                                             type="button"
-                                            onClick={() => {
-                                                setPaymentMethod("CASH");
-                                                setPendingAction({ kind: "pay", order });
-                                            }}
+                                            onClick={() => setPendingAction({ kind: "pay", order })}
                                             disabled={isBusy}
                                         >
-                                            {isBusy ? "Confirming…" : "Confirm Payment"}
+                                            {isBusy ? "Confirming…" : "Confirm Cash Payment"}
                                         </Button>
                                     )}
                                 </div>
@@ -325,7 +313,7 @@ export function EmployeeOrdersPage() {
                 >
                     <p>
                         Once accepted, the order can no longer be cancelled; the next step is confirming the
-                        customer&apos;s payment.
+                        customer&apos;s cash payment.
                     </p>
                 </ConfirmDialog>
             )}
@@ -333,36 +321,17 @@ export function EmployeeOrdersPage() {
             {pendingAction?.kind === "pay" && (
                 <ConfirmDialog
                     title={`Confirm payment for Order #${pendingAction.order.orderId}?`}
-                    confirmLabel="Confirm Payment"
+                    confirmLabel="Confirm Cash Payment"
                     confirmVariant="primary"
                     onConfirm={runPendingAction}
                     onClose={() => {
                         if (busyOrderId == null) setPendingAction(null);
                     }}
                 >
-                    <fieldset className="mb-3">
-                        <legend className="mb-2 font-medium text-ink">Payment method</legend>
-                        <div className="flex gap-4">
-                            {PAYMENT_METHODS.map((m) => (
-                                <label key={m.value} className="flex cursor-pointer items-center gap-2">
-                                    <input
-                                        type="radio"
-                                        name="paymentMethod"
-                                        value={m.value}
-                                        checked={paymentMethod === m.value}
-                                        onChange={() => setPaymentMethod(m.value)}
-                                        disabled={busyOrderId != null}
-                                    />
-                                    {m.label}
-                                </label>
-                            ))}
-                        </div>
-                    </fieldset>
                     <p>
                         Confirm that the customer paid{" "}
-                        <strong>{formatPrice(pendingAction.order.totalAmount)}</strong> by{" "}
-                        {paymentMethod === "VISA" ? "Visa" : "cash"}. The order will be completed and a receipt
-                        issued. This cannot be undone.
+                        <strong>{formatPrice(pendingAction.order.totalAmount)}</strong> in cash. The order will be
+                        completed and a receipt issued. This cannot be undone.
                     </p>
                 </ConfirmDialog>
             )}
