@@ -72,6 +72,7 @@ export function LoginPage() {
                 type="password"
                 autoComplete="current-password"
                 required
+                passwordToggle
                 error={errors.password}
             />
 
