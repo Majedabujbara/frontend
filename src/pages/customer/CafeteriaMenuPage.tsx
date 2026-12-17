@@ -292,8 +292,7 @@ export function CafeteriaMenuPage() {
                                                                 : "border-rose-300 bg-rose-100 text-rose-800"
                                                         }`}
                                                     >
-                            {isAvailable ? "Available" : user.role === "CUSTOMER" ? "Not enough quantity" : "Unavailable"}
-                          </span>
+{isAvailable ? "Available" : "Unavailable"}                          </span>
                                                 </div>
                                                 <p className="mt-2 text-sm font-medium text-ink">{formatPrice(item.price)}</p>
                                             </div>
