@@ -9,7 +9,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Spinner } from "@/components/ui/Spinner";
 import { errorMessage } from "@/lib/errors";
-import { formatDate, formatPrice } from "@/lib/format";
+import { formatDateTime, formatPrice } from "@/lib/format";
 
 export function EmployeeReceiptsPage() {
     const [receipts, setReceipts] = useState<ReceiptResponse[]>([]);
@@ -118,7 +118,7 @@ export function EmployeeReceiptsPage() {
                                         {paidAt && (
                                             <p>
                                                 <span className="text-muted">Date: </span>
-                                                <span className="text-ink">{formatDate(paidAt)}</span>
+                                                <span className="text-ink">{formatDateTime(paidAt)}</span>
                                             </p>
                                         )}
                                     </div>
@@ -168,7 +168,7 @@ export function EmployeeReceiptsPage() {
                                 <div className="flex justify-between">
                                     <span className="text-muted">Paid At:</span>
                                     <span className="font-medium text-ink">
-                    {formatDate((selectedReceipt.paymentDateTime ?? selectedReceipt.issuedAt)!)}
+                    {formatDateTime((selectedReceipt.paymentDateTime ?? selectedReceipt.issuedAt)!)}
                   </span>
                                 </div>
                             )}

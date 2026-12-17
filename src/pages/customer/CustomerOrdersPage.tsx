@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-    getErrorCode,
+    isConflict,
     ordersApi,
     type OrderResponse,
     type OrderStatus,
@@ -17,7 +17,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Spinner } from "@/components/ui/Spinner";
 import { useToast } from "@/components/ui/Toast";
 import { errorMessage } from "@/lib/errors";
-import { formatDate, formatPrice } from "@/lib/format";
+import { formatDateTime, formatPrice } from "@/lib/format";
 
 function statusBadgeClass(status: OrderStatus): string {
     switch (status) {
@@ -84,9 +84,14 @@ export function CustomerOrdersPage() {
             setCancelTarget(null);
             setReloadKey((k) => k + 1);
         } catch (err) {
-            const code = getErrorCode(err);
-            const msg = errorMessage(err);
-            toast.error(code ? `${msg} (${code})` : msg);
+            if (isConflict(err)) {
+                // The order changed meanwhile (e.g. the cafeteria accepted it): show why and refresh.
+                toast.error(errorMessage(err));
+                setCancelTarget(null);
+                setReloadKey((k) => k + 1);
+                return;
+            }
+            // Other errors stay visible inside the dialog.
             throw err;
         }
     }
@@ -114,9 +119,7 @@ export function CustomerOrdersPage() {
             const data = await ordersApi.getReceipt(orderId);
             setReceipt(data);
         } catch (err) {
-            const code = getErrorCode(err);
-            const msg = errorMessage(err);
-            setReceiptError(code ? `${msg} (${code})` : msg);
+            setReceiptError(errorMessage(err));
         } finally {
             setReceiptLoading(false);
         }
@@ -197,7 +200,7 @@ export function CustomerOrdersPage() {
                                     {order.createdAt && (
                                         <p>
                                             <span className="text-muted">Placed on: </span>
-                                            <span className="text-ink">{formatDate(order.createdAt)}</span>
+                                            <span className="text-ink">{formatDateTime(order.createdAt)}</span>
                                         </p>
                                     )}
                                 </div>
@@ -291,7 +294,7 @@ export function CustomerOrdersPage() {
                                 {selectedOrder.createdAt && (
                                     <div>
                                         <span className="text-xs text-muted">Created At</span>
-                                        <p className="font-medium text-ink">{formatDate(selectedOrder.createdAt)}</p>
+                                        <p className="font-medium text-ink">{formatDateTime(selectedOrder.createdAt)}</p>
                                     </div>
                                 )}
                                 <div>
@@ -389,7 +392,7 @@ export function CustomerOrdersPage() {
                                     <div className="flex justify-between">
                                         <span className="text-muted">Paid At:</span>
                                         <span className="font-medium text-ink">
-                      {formatDate((receipt.paymentDateTime ?? receipt.issuedAt)!)}
+                      {formatDateTime((receipt.paymentDateTime ?? receipt.issuedAt)!)}
                     </span>
                                     </div>
                                 )}

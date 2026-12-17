@@ -8,7 +8,7 @@ import {
 } from "@/api/cafeterias";
 import { inventoryApi } from "@/api/inventory";
 import { itemsApi } from "@/api/items";
-import { getErrorCode, ordersApi } from "@/api/orders";
+import { ordersApi } from "@/api/orders";
 import { paths } from "@/app/paths";
 import { useCurrentUser } from "@/auth/AuthContext";
 import { Alert } from "@/components/ui/Alert";
@@ -183,11 +183,8 @@ export function CafeteriaMenuPage() {
             toast.success(`Order #${created.orderId} placed! Total: ${formatPrice(created.totalAmount)}`);
             navigate(paths.customerOrders);
         } catch (err) {
-            const code = getErrorCode(err);
-            const msg = errorMessage(err);
-            const formatted = code ? `${msg} (${code})` : msg;
-            setOrderError(formatted);
-            toast.error(formatted);
+            // Shown in the order summary; no toast, so the message appears only once.
+            setOrderError(errorMessage(err));
         } finally {
             setSubmittingOrder(false);
         }
@@ -295,7 +292,7 @@ export function CafeteriaMenuPage() {
                                                                 : "border-rose-300 bg-rose-100 text-rose-800"
                                                         }`}
                                                     >
-                            {isAvailable ? "Available" : "Unavailable"}
+                            {isAvailable ? "Available" : user.role === "CUSTOMER" ? "Not enough quantity" : "Unavailable"}
                           </span>
                                                 </div>
                                                 <p className="mt-2 text-sm font-medium text-ink">{formatPrice(item.price)}</p>

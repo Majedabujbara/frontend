@@ -62,16 +62,12 @@ export interface ConfirmPaymentResponse {
     };
 }
 
-/** Extract error `code` if returned by backend (e.g. INSUFFICIENT_STOCK, 409 conflict). */
-export function getErrorCode(err: unknown): string | undefined {
-    if (!err || typeof err !== "object") return undefined;
-    const record = err as Record<string, unknown>;
-    if (typeof record.code === "string") return record.code;
-    if (err instanceof ApiError && record.details && typeof record.details === "object") {
-        const details = record.details as Record<string, unknown>;
-        if (typeof details.code === "string") return details.code;
-    }
-    return undefined;
+/**
+ * True when the backend refused an action because the order changed meanwhile (409),
+ * e.g. it was accepted or cancelled by someone else. The caller should reload its list.
+ */
+export function isConflict(err: unknown): boolean {
+    return err instanceof ApiError && err.status === 409;
 }
 
 export const ordersApi = {

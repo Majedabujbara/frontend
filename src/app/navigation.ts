@@ -36,6 +36,7 @@ export function navigationFor(user: CurrentUser): NavItem[] {
       return [
         { label: "Cafeterias", to: paths.cafeterias },
         { label: "My Orders", to: paths.customerOrders },
+        { label: "My Receipts", to: paths.customerReceipts },
         { label: "History", to: paths.customerHistory },
       ];
   }
