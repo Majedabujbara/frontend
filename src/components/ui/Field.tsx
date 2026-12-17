@@ -1,5 +1,6 @@
 import {
     useId,
+    useState,
     type ChangeEvent,
     type InputHTMLAttributes,
     type ReactNode,
@@ -71,11 +72,20 @@ export function TextField({
                               type = "text",
                               onChange,
                               "data-price": dataPrice,
+                              passwordToggle = false,
                               ...inputProps
-                          }: FieldFrameProps & InputHTMLAttributes<HTMLInputElement>) {
+                          }: FieldFrameProps & InputHTMLAttributes<HTMLInputElement> & { passwordToggle?: boolean }) {
     const id = useId();
+    const [showPassword, setShowPassword] = useState(false);
+    const isPasswordField = type === "password" && passwordToggle;
     const isPriceField = dataPrice === "true";
-    const effectiveType = isPriceField ? "text" : type;
+    const effectiveType = isPriceField
+        ? "text"
+        : isPasswordField
+            ? showPassword
+                ? "text"
+                : "password"
+            : type;
     const effectiveMaxLength =
         inputProps.maxLength ??
         (isPriceField ? 6 : type === "tel" ? 10 : type === "number" ? 10 : undefined);
@@ -106,18 +116,30 @@ export function TextField({
 
     return (
         <FieldFrame id={id} label={label} hint={hint} error={error} className={className}>
-            <input
-                id={id}
-                type={effectiveType}
-                inputMode={isPriceField ? "decimal" : inputProps.inputMode}
-                maxLength={effectiveMaxLength}
-                onChange={handleChange}
-                data-price={dataPrice}
-                aria-invalid={error ? true : undefined}
-                aria-describedby={error || hint ? `${id}-msg` : undefined}
-                className={controlClass}
-                {...inputProps}
-            />
+            <div className={isPasswordField ? "relative flex items-center" : undefined}>
+                <input
+                    id={id}
+                    type={effectiveType}
+                    inputMode={isPriceField ? "decimal" : inputProps.inputMode}
+                    maxLength={effectiveMaxLength}
+                    onChange={handleChange}
+                    data-price={dataPrice}
+                    aria-invalid={error ? true : undefined}
+                    aria-describedby={error || hint ? `${id}-msg` : undefined}
+                    className={`${controlClass} ${isPasswordField ? "pr-14" : ""}`}
+                    {...inputProps}
+                />
+                {isPasswordField && (
+                    <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        className="absolute right-3 text-xs font-medium text-muted hover:text-ink"
+                    >
+                        {showPassword ? "Hide" : "Show"}
+                    </button>
+                )}
+            </div>
         </FieldFrame>
     );
 }
