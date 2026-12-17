@@ -276,6 +276,8 @@ export function CafeteriaMenuPage() {
                                     const isAvailable =
                                         item.available ?? (typeof item.quantity === "number" ? item.quantity > 0 : true);
                                     const qtyInCart = cart[id] ?? 0;
+                                    // Stop "+" at the available stock, without showing the number to customers.
+                                    const atStockLimit = typeof item.quantity === "number" && qtyInCart >= item.quantity;
 
                                     return (
                                         <div
@@ -298,7 +300,7 @@ export function CafeteriaMenuPage() {
                                             </div>
 
                                             {user.role === "CUSTOMER" && isAvailable && (
-                                                <div className="mt-4 flex items-center justify-between border-t border-(--line) pt-3">
+                                                <div className="mt-4 flex items-center justify-between gap-2 border-t border-(--line) pt-3">
                                                     {qtyInCart === 0 ? (
                                                         <Button
                                                             type="button"
@@ -323,15 +325,19 @@ export function CafeteriaMenuPage() {
                                                                 type="button"
                                                                 variant="secondary"
                                                                 onClick={() => updateQuantity(id, 1)}
+                                                                disabled={atStockLimit}
                                                             >
                                                                 +
                                                             </Button>
                                                         </div>
                                                     )}
                                                     {qtyInCart > 0 && (
-                                                        <span className="text-xs font-medium text-muted">
-                              Subtotal: {formatPrice(item.price * qtyInCart)}
-                            </span>
+                                                        <div className="text-right text-xs font-medium">
+                                                            <p className="text-muted">Subtotal: {formatPrice(item.price * qtyInCart)}</p>
+                                                            {atStockLimit && (
+                                                                <p role="status" className="text-amber-700">Max quantity reached</p>
+                                                            )}
+                                                        </div>
                                                     )}
                                                 </div>
                                             )}
