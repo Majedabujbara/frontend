@@ -1,13 +1,20 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+    ingredientsApi,
+    type IngredientStockUpdateLog,
+} from "@/api/ingredients";
+import {
     inventoryApi,
     type StockRecord,
     type StockUpdateHistoryItem,
 } from "@/api/inventory";
+import { useCurrentUser } from "@/auth/AuthContext";
 
 export function EmployeeStockHistoryPage() {
+    const user = useCurrentUser();
     const [entries, setEntries] = useState<StockUpdateHistoryItem[]>([]);
     const [currentStock, setCurrentStock] = useState<StockRecord[]>([]);
+    const [ingredientLogs, setIngredientLogs] = useState<IngredientStockUpdateLog[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
 
@@ -15,12 +22,16 @@ export function EmployeeStockHistoryPage() {
         setLoading(true);
         setError(null);
         try {
-            const [historyRows, stockRows] = await Promise.all([
+            const [historyRows, stockRows, ingLogs] = await Promise.all([
                 inventoryApi.history(signal),
                 inventoryApi.list(signal),
+                user.cafeteriaId != null
+                    ? ingredientsApi.cafeteriaAuditLogs(user.cafeteriaId, undefined, signal).catch(() => [])
+                    : Promise.resolve([]),
             ]);
             setEntries(historyRows);
             setCurrentStock(stockRows);
+            setIngredientLogs(Array.isArray(ingLogs) ? ingLogs : []);
         } catch (err) {
             if ((err as { name?: string })?.name === "AbortError") return;
             setError(
@@ -31,7 +42,7 @@ export function EmployeeStockHistoryPage() {
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [user.cafeteriaId]);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -40,7 +51,7 @@ export function EmployeeStockHistoryPage() {
     }, [syncData]);
 
     return (
-        <section className="space-y-6 p-6">
+        <section className="space-y-8 p-6">
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 className="text-2xl font-semibold">Stock History</h1>
@@ -115,6 +126,58 @@ export function EmployeeStockHistoryPage() {
                     )}
                     </tbody>
                 </table>
+            </div>
+
+            <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
+                <div>
+                    <h2 className="text-lg font-semibold text-slate-900">
+                        Cafeteria Ingredient Stock Updates (Read-Only)
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                        Audit log for this cafeteria's ingredients only. Editing or deleting logs is not permitted.
+                    </p>
+                </div>
+
+                <div className="overflow-x-auto">
+                    <table className="min-w-full border-collapse divide-y divide-slate-200 text-left text-sm">
+                        <thead className="text-xs font-semibold uppercase text-slate-600">
+                        <tr>
+                            <th className="px-3 py-2">Time</th>
+                            <th className="px-3 py-2">Ingredient</th>
+                            <th className="px-3 py-2">Action</th>
+                            <th className="px-3 py-2">Before</th>
+                            <th className="px-3 py-2">After</th>
+                            <th className="px-3 py-2">Unit</th>
+                        </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                        {ingredientLogs.length === 0 ? (
+                            <tr>
+                                <td colSpan={6} className="px-3 py-5 text-center text-slate-500">
+                                    {loading
+                                        ? "Loading ingredient audit log..."
+                                        : "No ingredient stock updates recorded yet."}
+                                </td>
+                            </tr>
+                        ) : (
+                            ingredientLogs.map((log) => (
+                                <tr key={log.id} className="hover:bg-slate-50/70">
+                                    <td className="px-3 py-2 text-slate-600">
+                                        {new Date(log.createdAt).toLocaleString()}
+                                    </td>
+                                    <td className="px-3 py-2 font-medium text-slate-900">
+                                        {log.ingredientName} (#{log.ingredientId})
+                                    </td>
+                                    <td className="px-3 py-2 font-semibold text-slate-800">{log.actionType}</td>
+                                    <td className="px-3 py-2 text-slate-700">{log.quantityBefore}</td>
+                                    <td className="px-3 py-2 font-semibold text-slate-900">{log.quantityAfter}</td>
+                                    <td className="px-3 py-2 text-slate-600">{log.unit}</td>
+                                </tr>
+                            ))
+                        )}
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </section>
     );

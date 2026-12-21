@@ -6,6 +6,7 @@ import {
     type ConfirmPaymentResponse,
     type OrderResponse,
     type OrderStatus,
+    type RemovedIngredient,
 } from "@/api/orders";
 import { paths } from "@/app/paths";
 import { Alert } from "@/components/ui/Alert";
@@ -37,6 +38,15 @@ function statusBadgeClass(status: OrderStatus): string {
         case "CANCELLED":
             return "border-rose-300 bg-rose-100 text-rose-800";
     }
+}
+
+function RemovedIngredientsNote({ ingredients }: { ingredients?: RemovedIngredient[] }) {
+    if (!ingredients || ingredients.length === 0) return null;
+    return (
+        <p className="mt-0.5 text-xs text-rose-700">
+            Without: {ingredients.map((ing) => ing.name).join(", ")}
+        </p>
+    );
 }
 
 export function EmployeeOrdersPage() {
@@ -218,8 +228,8 @@ export function EmployeeOrdersPage() {
                                                 order.status,
                                             )}`}
                                         >
-                      {order.status}
-                    </span>
+                                            {order.status}
+                                        </span>
                                     </div>
 
                                     <div className="mt-3 space-y-1 text-sm">
@@ -238,15 +248,18 @@ export function EmployeeOrdersPage() {
                                     </div>
 
                                     {order.items && order.items.length > 0 && (
-                                        <ul className="mt-3 space-y-1 border-t border-(--line) pt-3 text-xs text-muted">
+                                        <ul className="mt-3 space-y-1.5 border-t border-(--line) pt-3 text-xs text-muted">
                                             {order.items.map((item, idx) => (
-                                                <li key={item.itemId ?? idx} className="flex justify-between">
-                          <span>
-                            {item.itemName} × {item.quantity}
-                          </span>
-                                                    <span className="font-medium text-ink">
-                            {formatPrice(item.subtotal)}
-                          </span>
+                                                <li key={item.itemId ?? idx} className="py-0.5">
+                                                    <div className="flex justify-between">
+                                                        <span>
+                                                            {item.itemName} × {item.quantity}
+                                                        </span>
+                                                        <span className="font-medium text-ink">
+                                                            {formatPrice(item.subtotal)}
+                                                        </span>
+                                                    </div>
+                                                    <RemovedIngredientsNote ingredients={item.removedIngredients} />
                                                 </li>
                                             ))}
                                         </ul>
@@ -313,7 +326,7 @@ export function EmployeeOrdersPage() {
                 >
                     <p>
                         Once accepted, the order can no longer be cancelled; the next step is confirming the
-                        customer&apos;s cash payment.
+                        customer's cash payment.
                     </p>
                 </ConfirmDialog>
             )}
@@ -393,7 +406,7 @@ export function EmployeeOrdersPage() {
                                     {selectedOrder.items.map((item, idx) => (
                                         <div
                                             key={item.itemId ?? idx}
-                                            className={`flex items-center justify-between px-3 py-2 ${
+                                            className={`flex items-start justify-between px-3 py-2 ${
                                                 idx > 0 ? "border-t border-(--line)" : ""
                                             }`}
                                         >
@@ -402,10 +415,11 @@ export function EmployeeOrdersPage() {
                                                 <p className="text-xs text-muted">
                                                     {item.quantity} × {formatPrice(item.unitPrice)}
                                                 </p>
+                                                <RemovedIngredientsNote ingredients={item.removedIngredients} />
                                             </div>
                                             <span className="font-semibold text-ink">
-                        {formatPrice(item.subtotal)}
-                      </span>
+                                                {formatPrice(item.subtotal)}
+                                            </span>
                                         </div>
                                     ))}
                                 </div>
@@ -439,8 +453,8 @@ export function EmployeeOrdersPage() {
                             <div className="flex justify-between">
                                 <span className="text-muted">Order Status:</span>
                                 <span className="font-semibold text-emerald-700">
-                  {issuedPayment.orderStatus}
-                </span>
+                                    {issuedPayment.orderStatus}
+                                </span>
                             </div>
                             {issuedPayment.receipt && (
                                 <>
@@ -453,8 +467,8 @@ export function EmployeeOrdersPage() {
                                     <div className="flex justify-between">
                                         <span className="text-muted">Cafeteria:</span>
                                         <span className="font-medium text-ink">
-                      {issuedPayment.receipt.cafeteriaName}
-                    </span>
+                                            {issuedPayment.receipt.cafeteriaName}
+                                        </span>
                                     </div>
                                     <div className="flex justify-between">
                                         <span className="text-muted">Total Paid:</span>
@@ -468,8 +482,8 @@ export function EmployeeOrdersPage() {
                                 <div className="flex justify-between">
                                     <span className="text-muted">Payment Method:</span>
                                     <span className="font-medium text-ink">
-                    {issuedPayment.payment.paymentMethod}
-                  </span>
+                                        {issuedPayment.payment.paymentMethod}
+                                    </span>
                                 </div>
                             )}
                         </div>

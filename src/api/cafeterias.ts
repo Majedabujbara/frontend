@@ -29,19 +29,52 @@ export interface CafeteriaRequest {
   phone: string;
 }
 
+export interface MenuIngredient {
+  ingredientId?: number;
+  id?: number;
+  name: string;
+  isRemovable?: boolean;
+  removable?: boolean;
+}
+
 export interface CafeteriaMenuItem {
   itemId?: number;
   id?: number;
   name: string;
   price: number;
   quantity?: number;
-  available?: boolean;
+  available: boolean;
+  isAvailable?: boolean;
+  ingredients?: MenuIngredient[];
 }
 
 export interface CustomerMenuResponse {
   cafeteriaId?: number;
   cafeteriaName?: string;
   items?: CafeteriaMenuItem[];
+}
+
+function normalizeIngredient(ing: MenuIngredient): MenuIngredient {
+  const removableFlag = ing.isRemovable ?? ing.removable ?? false;
+  return {
+    ...ing,
+    ingredientId: ing.ingredientId ?? ing.id,
+    isRemovable: removableFlag,
+    removable: removableFlag,
+  };
+}
+
+function normalizeMenuItem(item: CafeteriaMenuItem): CafeteriaMenuItem {
+  const resolvedAvailable = item.available ?? item.isAvailable ?? true;
+  return {
+    ...item,
+    itemId: item.itemId ?? item.id,
+    available: resolvedAvailable,
+    isAvailable: resolvedAvailable,
+    ingredients: Array.isArray(item.ingredients)
+        ? item.ingredients.map(normalizeIngredient)
+        : undefined,
+  };
 }
 
 export const cafeteriasApi = {
@@ -62,8 +95,12 @@ export const cafeteriasApi = {
         `/api/customer/cafeterias/${cafeteriaId}/menu`,
         { signal },
     );
-    if (Array.isArray(res)) return res;
-    return Array.isArray(res?.items) ? res.items : [];
+    const rawItems = Array.isArray(res)
+        ? res
+        : Array.isArray(res?.items)
+            ? res.items
+            : [];
+    return rawItems.map(normalizeMenuItem);
   },
 
   myCafeteria: (signal?: AbortSignal) =>
