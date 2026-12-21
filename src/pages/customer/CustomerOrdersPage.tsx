@@ -6,6 +6,7 @@ import {
     type OrderResponse,
     type OrderStatus,
     type ReceiptResponse,
+    type RemovedIngredient,
 } from "@/api/orders";
 import { paths } from "@/app/paths";
 import { Alert } from "@/components/ui/Alert";
@@ -30,6 +31,15 @@ function statusBadgeClass(status: OrderStatus): string {
         case "CANCELLED":
             return "border-rose-300 bg-rose-100 text-rose-800";
     }
+}
+
+function RemovedIngredientsNote({ ingredients }: { ingredients?: RemovedIngredient[] }) {
+    if (!ingredients || ingredients.length === 0) return null;
+    return (
+        <p className="mt-0.5 text-xs text-rose-700">
+            Without: {ingredients.map((ing) => ing.name).join(", ")}
+        </p>
+    );
 }
 
 export function CustomerOrdersPage() {
@@ -85,13 +95,11 @@ export function CustomerOrdersPage() {
             setReloadKey((k) => k + 1);
         } catch (err) {
             if (isConflict(err)) {
-                // The order changed meanwhile (e.g. the cafeteria accepted it): show why and refresh.
                 toast.error(errorMessage(err));
                 setCancelTarget(null);
                 setReloadKey((k) => k + 1);
                 return;
             }
-            // Other errors stay visible inside the dialog.
             throw err;
         }
     }
@@ -186,8 +194,8 @@ export function CustomerOrdersPage() {
                                             order.status,
                                         )}`}
                                     >
-                    {order.status}
-                  </span>
+                                        {order.status}
+                                    </span>
                                 </div>
 
                                 <div className="mt-3 space-y-1 text-sm">
@@ -206,15 +214,18 @@ export function CustomerOrdersPage() {
                                 </div>
 
                                 {order.items && order.items.length > 0 && (
-                                    <ul className="mt-3 space-y-1 border-t border-(--line) pt-3 text-xs text-muted">
+                                    <ul className="mt-3 space-y-1.5 border-t border-(--line) pt-3 text-xs text-muted">
                                         {order.items.map((item, idx) => (
-                                            <li key={item.itemId ?? idx} className="flex justify-between">
-                        <span>
-                          {item.itemName} × {item.quantity}
-                        </span>
-                                                <span className="font-medium text-ink">
-                          {formatPrice(item.subtotal)}
-                        </span>
+                                            <li key={item.itemId ?? idx} className="py-0.5">
+                                                <div className="flex justify-between">
+                                                    <span>
+                                                        {item.itemName} × {item.quantity}
+                                                    </span>
+                                                    <span className="font-medium text-ink">
+                                                        {formatPrice(item.subtotal)}
+                                                    </span>
+                                                </div>
+                                                <RemovedIngredientsNote ingredients={item.removedIngredients} />
                                             </li>
                                         ))}
                                     </ul>
@@ -312,7 +323,7 @@ export function CustomerOrdersPage() {
                                         {selectedOrder.items.map((item, idx) => (
                                             <div
                                                 key={item.itemId ?? idx}
-                                                className={`flex items-center justify-between px-3 py-2 ${
+                                                className={`flex items-start justify-between px-3 py-2 ${
                                                     idx > 0 ? "border-t border-(--line)" : ""
                                                 }`}
                                             >
@@ -321,10 +332,11 @@ export function CustomerOrdersPage() {
                                                     <p className="text-xs text-muted">
                                                         {item.quantity} × {formatPrice(item.unitPrice)}
                                                     </p>
+                                                    <RemovedIngredientsNote ingredients={item.removedIngredients} />
                                                 </div>
                                                 <span className="font-semibold text-ink">
-                          {formatPrice(item.subtotal)}
-                        </span>
+                                                    {formatPrice(item.subtotal)}
+                                                </span>
                                             </div>
                                         ))}
                                     </div>
@@ -392,8 +404,8 @@ export function CustomerOrdersPage() {
                                     <div className="flex justify-between">
                                         <span className="text-muted">Paid At:</span>
                                         <span className="font-medium text-ink">
-                      {formatDateTime((receipt.paymentDateTime ?? receipt.issuedAt)!)}
-                    </span>
+                                            {formatDateTime((receipt.paymentDateTime ?? receipt.issuedAt)!)}
+                                        </span>
                                     </div>
                                 )}
                             </div>
@@ -405,7 +417,7 @@ export function CustomerOrdersPage() {
                                         {receipt.items.map((item, idx) => (
                                             <div
                                                 key={idx}
-                                                className={`flex items-center justify-between px-3 py-2 ${
+                                                className={`flex items-start justify-between px-3 py-2 ${
                                                     idx > 0 ? "border-t border-(--line)" : ""
                                                 }`}
                                             >
@@ -414,10 +426,11 @@ export function CustomerOrdersPage() {
                                                     <p className="text-xs text-muted">
                                                         {item.quantity} × {formatPrice(item.unitPrice)}
                                                     </p>
+                                                    <RemovedIngredientsNote ingredients={item.removedIngredients} />
                                                 </div>
                                                 <span className="font-semibold text-ink">
-                          {formatPrice(item.subtotal)}
-                        </span>
+                                                    {formatPrice(item.subtotal)}
+                                                </span>
                                             </div>
                                         ))}
                                     </div>

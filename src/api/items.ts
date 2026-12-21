@@ -1,11 +1,24 @@
 /**
  * Backend: item/ItemController — /api/admin/items (ADMIN only)
- *
- * Only active items are ever returned. Deleting is a soft delete (active = false),
- * after which the item is no longer listed or retrievable and its name can be reused.
- * There is no endpoint for non-admin roles to read items.
  */
 import { request } from "./http";
+
+export type RecipeUnit = "G" | "ML" | "PCS";
+
+export interface RecipeIngredientInput {
+  ingredientId: number;
+  quantityRequired: number;
+  unit: RecipeUnit;
+  isRemovable: boolean;
+}
+
+export interface RecipeIngredientResponse extends RecipeIngredientInput {
+  ingredientName?: string;
+}
+
+export interface UpdateItemRecipeRequest {
+  ingredients: RecipeIngredientInput[];
+}
 
 export interface Item {
   itemId: number;
@@ -14,6 +27,7 @@ export interface Item {
   price: number;
   /** Always true: inactive items are never returned. */
   active: boolean;
+  ingredients?: RecipeIngredientResponse[];
 }
 
 /** Same shape for create and update. */
@@ -25,11 +39,23 @@ export interface ItemRequest {
 }
 
 export const itemsApi = {
-  list: (signal?: AbortSignal) => request<Item[]>("/api/admin/items", { signal }),
-  get: (id: number, signal?: AbortSignal) => request<Item>(`/api/admin/items/${id}`, { signal }),
-  create: (body: ItemRequest) => request<Item>("/api/admin/items", { method: "POST", body }),
+  list: (signal?: AbortSignal) =>
+      request<Item[]>("/api/admin/items", { signal }),
+
+  get: (id: number, signal?: AbortSignal) =>
+      request<Item>(`/api/admin/items/${id}`, { signal }),
+
+  create: (body: ItemRequest) =>
+      request<Item>("/api/admin/items", { method: "POST", body }),
+
   update: (id: number, body: ItemRequest) =>
       request<Item>(`/api/admin/items/${id}`, { method: "PUT", body }),
+
+  /** Set or replace an item's recipe; pass { ingredients: [] } for items without a recipe. */
+  updateRecipe: (itemId: number, body: UpdateItemRecipeRequest) =>
+      request<Item>(`/api/admin/items/${itemId}/recipe`, { method: "PUT", body }),
+
   /** Soft delete (sets active = false). */
-  remove: (id: number) => request<void>(`/api/admin/items/${id}`, { method: "DELETE" }),
+  remove: (id: number) =>
+      request<void>(`/api/admin/items/${id}`, { method: "DELETE" }),
 };
