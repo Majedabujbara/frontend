@@ -39,6 +39,8 @@ export interface FormField<V> {
   name: keyof V & string;
   label: string;
   type?: "text" | "email" | "tel" | "password" | "number" | "select";
+  /** For text fields: render a multi-line textarea instead of an input. */
+  multiline?: boolean;
   /** For type "select". */
   options?: readonly { value: string; label: string }[];
   required?: boolean;

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { SelectField, TextField } from "@/components/ui/Field";
+import { SelectField, TextAreaField, TextField } from "@/components/ui/Field";
 import { FormDialog } from "@/components/ui/FormDialog";
 import { fieldErrors } from "@/lib/errors";
 import { useFormValues } from "@/lib/useFormValues";
@@ -74,7 +74,7 @@ export function ResourceFormDialog<V extends Record<string, string>, R>({
               onSubmit={handleSubmit}
           >
             {notice}
-            {fields.map(({ name, type = "text", options = [], ...constraints }) =>
+            {fields.map(({ name, type = "text", options = [], multiline, ...constraints }) =>
                 type === "select" ? (
                     <SelectField
                         key={name}
@@ -91,6 +91,17 @@ export function ResourceFormDialog<V extends Record<string, string>, R>({
                           </option>
                       ))}
                     </SelectField>
+                ) : multiline ? (
+                    <TextAreaField
+                        key={name}
+                        {...bind(name)}
+                        label={constraints.label}
+                        hint={constraints.hint}
+                        placeholder={constraints.placeholder}
+                        required={constraints.required}
+                        maxLength={constraints.maxLength}
+                        error={errors[name]}
+                    />
                 ) : (
                     <TextField key={name} type={type} {...bind(name)} {...constraints} error={errors[name]} />
                 ),

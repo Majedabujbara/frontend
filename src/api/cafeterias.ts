@@ -36,6 +36,8 @@ export interface CafeteriaMenuItem {
   price: number;
   quantity?: number;
   available?: boolean;
+  imageUrl?: string | null;
+  description?: string | null;
 }
 
 export interface CustomerMenuResponse {

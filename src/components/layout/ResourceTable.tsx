@@ -48,7 +48,7 @@ export function ResourceTable<T extends object>({
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder={searchPlaceholder}
-                    className="w-full max-w-sm rounded-xl border border-(--line) bg-white px-3.5 py-2 text-sm text-ink transition-colors focus:outline-2 focus:outline-offset-1 focus:outline-sky-500"
+                    className="w-full max-w-sm rounded-xl border border-(--line) bg-white px-3.5 py-2 text-sm text-ink transition-colors focus:outline-2 focus:outline-offset-1 focus:outline-brand"
                 />
             )}
 
