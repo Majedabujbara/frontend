@@ -31,19 +31,11 @@ type DialogState =
     | { kind: "edit"; cafeteria: Cafeteria }
     | { kind: "delete"; cafeteria: Cafeteria };
 
-/**
- * Old browser-only data, removed on load: open/closed flags and copies of
- * deleted cafeterias. The backend is the source of truth for both now.
- */
 const LEGACY_STORAGE_KEYS = [
     "luqmatna.admin.cafeteriaOpenStatus.v1",
     "luqmatna.admin.deletedCafeterias.v1",
 ];
 
-/**
- * Open/closed comes from the backend: a cafeteria is OPEN while its `deletedAt`
- * is null and CLOSED once the backend has set `deletedAt` (soft delete).
- */
 function getCafeteriaOpenStatus(cafeteria: { deletedAt?: string | null }): CafeteriaOpenStatus {
     return cafeteria.deletedAt ? "CLOSED" : "OPEN";
 }
@@ -59,10 +51,6 @@ function getCustomerMenuPath(cafeteriaId: number): string {
     return `/cafeterias/${cafeteriaId}/menu`;
 }
 
-/*
- * Rules mirror backend cafeteria/dtos/CreateCafeteriaRequest.kt and
- * UpdateCafeteriaRequest.kt (name 2–40 letters, single spaces; Jordanian phone).
- */
 const fields: FormField<CafeteriaFormValues>[] = [
     {
         name: "name",
@@ -88,7 +76,6 @@ const fields: FormField<CafeteriaFormValues>[] = [
     },
 ];
 
-/** Turns the backend's 409 "name/phone already exists" into a message under that field. */
 function asFieldConflict(error: unknown): unknown {
     if (error instanceof ApiError && error.status === 409) {
         const lower = error.message.toLowerCase();
@@ -125,7 +112,6 @@ export function CafeteriaPage() {
         [isCustomer, isAdmin],
     );
 
-    /** Names/phones already used by other active cafeterias (fast feedback; the backend re-checks). */
     function duplicateFieldError(values: CafeteriaFormValues, exceptId?: number): ApiError | null {
         const rows = list.status === "success" ? list.data.filter((c) => c.cafeteriaId !== exceptId) : [];
         if (rows.some((c) => c.name.trim().toLowerCase() === values.name.trim().toLowerCase())) {
@@ -218,8 +204,8 @@ export function CafeteriaPage() {
                                                                 : "border-rose-300 bg-rose-100 text-rose-800"
                                                         }`}
                                                     >
-                            {isOpen ? "Open" : "Closed"}
-                          </span>
+                                                        {isOpen ? "Open" : "Closed"}
+                                                    </span>
                                                 </div>
                                                 <p className="mt-2 text-sm text-muted">Phone: {caf.phone}</p>
                                                 <p className="mt-1 text-xs text-muted">Since {formatDate(caf.createdAt)}</p>
@@ -243,8 +229,8 @@ export function CafeteriaPage() {
                                                         }}
                                                         className="inline-flex cursor-not-allowed items-center justify-center rounded-xl border border-slate-300 bg-slate-100 px-3.5 py-1.5 text-xs font-semibold text-slate-700"
                                                     >
-                            View Menu →
-                          </span>
+                                                        View Menu →
+                                                    </span>
                                                 )}
                                             </div>
                                         </div>
@@ -261,14 +247,6 @@ export function CafeteriaPage() {
     const columns: Column<Cafeteria>[] = [
         { header: "Name", cell: (c: Cafeteria) => c.name, className: "font-medium" },
         { header: "Phone", cell: (c: Cafeteria) => c.phone },
-        // ...(isAdmin
-        //     ? [
-        //         {
-        //             header: "Status",
-        //             cell: (c: Cafeteria) => <StatusBadge status={getCafeteriaOpenStatus(c)} />,
-        //         },
-        //     ]
-        //     : []),
         { header: "Created", cell: (c: Cafeteria) => formatDate(c.createdAt), className: "text-muted" },
     ];
 
@@ -380,7 +358,6 @@ export function CafeteriaPage() {
                         confirmLabel="Delete cafeteria"
                         onClose={() => setDialog(null)}
                         onConfirm={async () => {
-                            // Soft delete: the backend sets deletedAt and stops listing it.
                             await cafeteriasApi.remove(dialog.cafeteria.cafeteriaId);
 
                             historyStore.markCafeteriaEmployeesOutOfWork(dialog.cafeteria.cafeteriaId);
@@ -392,15 +369,15 @@ export function CafeteriaPage() {
                                 entity: "CAFETERIA",
                                 targetLabel: dialog.cafeteria.name,
                                 status: "NOT_AVAILABLE",
-                                details: `Deleted cafeteria "${dialog.cafeteria.name}" (#${dialog.cafeteria.cafeteriaId}).`,
+                                details: `Deleted cafeteria "${dialog.cafeteria.name}" (#${dialog.cafeteria.cafeteriaId}) and cancelled any pending orders.`,
                             });
 
                             done(`Deleted ${dialog.cafeteria.name}.`);
                         }}
                     >
                         <p>
-                            Delete <strong>{dialog.cafeteria.name}</strong>? It will be removed from the list and its employees
-                            marked out of work.
+                            Delete <strong>{dialog.cafeteria.name}</strong>? Any pending orders on this cafeteria will be
+                            cancelled automatically, its employees marked out of work, and the cafeteria removed from the list.
                         </p>
                     </ConfirmDialog>
                 )}
@@ -408,13 +385,13 @@ export function CafeteriaPage() {
         </>
     );
 }
-/** Read-only details of an active cafeteria, including its assigned employees (loaded from the backend). */
+
 function CafeteriaDetailsDialog({
-    cafeteria,
-    statusLabel,
-    onClose,
-    onEdit,
-}: {
+                                    cafeteria,
+                                    statusLabel,
+                                    onClose,
+                                    onEdit,
+                                }: {
     cafeteria: Cafeteria;
     statusLabel: string;
     onClose: () => void;
@@ -477,17 +454,3 @@ function CafeteriaDetailsDialog({
         </Dialog>
     );
 }
-//
-// /** Read-only Open/Closed badge; the value is derived from the backend's `deletedAt`. */
-// function StatusBadge({ status }: { status: CafeteriaOpenStatus }) {
-//     const isOpen = status === "OPEN";
-//     return (
-//         <span
-//             className={`inline-flex items-center rounded-lg border px-2.5 py-0.5 text-xs font-semibold ${
-//                 isOpen ? "border-emerald-300 bg-emerald-50 text-emerald-700" : "border-rose-300 bg-rose-100 text-rose-800"
-//             }`}
-//         >
-//             {isOpen ? "Open" : "Closed"}
-//         </span>
-//     );
-// }
