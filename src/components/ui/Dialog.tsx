@@ -53,7 +53,7 @@ export function Dialog({
       className="m-auto w-full max-w-lg rounded-2xl border border-line bg-white p-0 text-ink shadow-xl backdrop:bg-ink/40"
     >
       <div className="flex items-center justify-between border-b border-line px-6 py-4">
-        <h2 id={titleId} className="text-lg font-semibold">
+        <h2 id={titleId} className="font-display text-lg font-semibold">
           {title}
         </h2>
         <button

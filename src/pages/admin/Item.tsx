@@ -5,6 +5,7 @@ import { useCurrentUser } from "@/auth/AuthContext";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Dialog } from "@/components/ui/Dialog";
+import { ProductImage } from "@/components/product/ProductImage";
 import { useToast } from "@/components/ui/Toast";
 import { ResourceFormDialog } from "@/components/layout/ResourceFormDialog";
 import { ResourcePage } from "@/components/layout/ResourcePage";
@@ -15,6 +16,8 @@ import { useAsync } from "@/lib/useAsync";
 interface ItemFormValues {
     name: string;
     price: string;
+    imageUrl: string;
+    description: string;
 }
 
 type DialogState =
@@ -27,6 +30,7 @@ type DialogState =
  * Rules mirror backend item/dto/CreateItemRequest.kt and UpdateItemRequest.kt:
  *   name  — @NotBlank, @Size(min = 2, max = 120); letters only is a frontend rule.
  *   price — @NotNull, @DecimalMin(0.01), @DecimalMax(999.99), @Digits(integer = 3, fraction = 2).
+ *   imageUrl, description — optional, @Size(max = 500); blank is stored as null.
  */
 const fields: FormField<ItemFormValues>[] = [
     {
@@ -54,7 +58,32 @@ const fields: FormField<ItemFormValues>[] = [
         hint: "Between 0.01 and 999.99.",
         "data-price": "true",
     },
+    {
+        name: "imageUrl",
+        label: "Image URL",
+        maxLength: 500,
+        pattern: "https?://\\S+",
+        title: "Image URL must start with http:// or https:// and contain no spaces.",
+        placeholder: "https://…",
+        hint: "Optional. A link to a photo of the item.",
+    },
+    {
+        name: "description",
+        label: "Description",
+        multiline: true,
+        maxLength: 500,
+        hint: "Optional. Up to 500 characters, shown on the menu.",
+    },
 ];
+
+function toRequest(values: ItemFormValues) {
+    return {
+        name: values.name.trim(),
+        price: Number(values.price),
+        imageUrl: values.imageUrl.trim() || null,
+        description: values.description.trim() || null,
+    };
+}
 
 export function ItemPage() {
     const user = useCurrentUser();
@@ -70,6 +99,11 @@ export function ItemPage() {
     }
 
     const columns: Column<Item>[] = [
+        {
+            header: "Image",
+            cell: (i: Item) => <ProductImage src={i.imageUrl} alt={i.name} className="size-12 rounded-lg" />,
+            className: "w-20",
+        },
         { header: "Name", cell: (i: Item) => i.name, className: "font-medium" },
         { header: "Price", cell: (i: Item) => formatPrice(i.price) },
     ];
@@ -109,16 +143,22 @@ export function ItemPage() {
                         </>
                     }
                 >
+                    <ProductImage
+                        src={dialog.item.imageUrl}
+                        alt={dialog.item.name}
+                        className="mb-4 aspect-video w-full rounded-xl"
+                    />
                     <dl className="space-y-3 text-sm">
                         {[
                             ["ID", `#${dialog.item.itemId}`],
                             ["Name", dialog.item.name],
                             ["Price", formatPrice(dialog.item.price)],
                             ["Status", dialog.item.active ? "Available" : "Not available"],
+                            ["Description", dialog.item.description || "—"],
                         ].map(([label, value]) => (
                             <div key={label} className="flex justify-between gap-4 border-b border-(--line) pb-2 last:border-b-0">
                                 <dt className="text-muted">{label}</dt>
-                                <dd className="font-medium text-ink">{value}</dd>
+                                <dd className="text-right font-medium text-ink">{value}</dd>
                             </div>
                         ))}
                     </dl>
@@ -130,10 +170,9 @@ export function ItemPage() {
                     title="New item"
                     submitLabel="Create item"
                     fields={fields}
-                    initialValues={{ name: "", price: "" }}
+                    initialValues={{ name: "", price: "", imageUrl: "", description: "" }}
                     onSubmit={async (values: ItemFormValues) => {
-                        const numericPrice = Number(values.price);
-                        const created = await itemsApi.create({ name: values.name.trim(), price: numericPrice });
+                        const created = await itemsApi.create(toRequest(values));
                         if (user.role === "ADMIN") {
                             historyStore.recordAdminAction({
                                 actorName: user.fullName,
@@ -157,13 +196,14 @@ export function ItemPage() {
                     title="Edit item"
                     submitLabel="Save changes"
                     fields={fields}
-                    initialValues={{ name: dialog.item.name, price: String(dialog.item.price) }}
+                    initialValues={{
+                        name: dialog.item.name,
+                        price: String(dialog.item.price),
+                        imageUrl: dialog.item.imageUrl ?? "",
+                        description: dialog.item.description ?? "",
+                    }}
                     onSubmit={async (values: ItemFormValues) => {
-                        const numericPrice = Number(values.price);
-                        const updated = await itemsApi.update(dialog.item.itemId, {
-                            name: values.name.trim(),
-                            price: numericPrice,
-                        });
+                        const updated = await itemsApi.update(dialog.item.itemId, toRequest(values));
                         if (user.role === "ADMIN") {
                             historyStore.recordAdminAction({
                                 actorName: user.fullName,

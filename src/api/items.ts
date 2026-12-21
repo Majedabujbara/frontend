@@ -14,6 +14,10 @@ export interface Item {
   price: number;
   /** Always true: inactive items are never returned. */
   active: boolean;
+  /** Absolute image URL (max 500 chars), or null when the item has no picture. */
+  imageUrl?: string | null;
+  /** Short menu description (max 500 chars). */
+  description?: string | null;
 }
 
 /** Same shape for create and update. */
@@ -22,6 +26,10 @@ export interface ItemRequest {
   name: string;
   /** ≥ 0.01, at most 8 integer digits and 2 decimals. */
   price: number;
+  /** Optional, ≤ 500 characters; blank is stored as null. */
+  imageUrl?: string | null;
+  /** Optional, ≤ 500 characters; blank is stored as null. */
+  description?: string | null;
 }
 
 export const itemsApi = {
