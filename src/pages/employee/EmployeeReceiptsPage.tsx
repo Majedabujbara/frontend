@@ -11,6 +11,15 @@ import { Spinner } from "@/components/ui/Spinner";
 import { errorMessage } from "@/lib/errors";
 import { formatDateTime, formatPrice } from "@/lib/format";
 
+function RemovedIngredientsNote({ ingredients }: { ingredients?: string[] }) {
+    if (!ingredients || ingredients.length === 0) return null;
+    return (
+        <p className="mt-0.5 text-xs text-rose-700">
+            Without: {ingredients.join(", ")}
+        </p>
+    );
+}
+
 export function EmployeeReceiptsPage() {
     const [receipts, setReceipts] = useState<ReceiptResponse[]>([]);
     const [loading, setLoading] = useState(true);
@@ -88,11 +97,11 @@ export function EmployeeReceiptsPage() {
                 </EmptyState>
             ) : (
                 <div className="grid gap-4 md:grid-cols-2">
-                    {receipts.map((rcp) => {
+                    {receipts.map((rcp, idx) => {
                         const paidAt = rcp.paymentDateTime ?? rcp.issuedAt;
                         return (
                             <div
-                                key={rcp.receiptId}
+                                key={rcp.receiptId ?? rcp.orderId ?? idx}
                                 className="flex flex-col justify-between rounded-2xl border border-(--line) bg-white p-5 shadow-xs"
                             >
                                 <div>
@@ -104,8 +113,8 @@ export function EmployeeReceiptsPage() {
                                             </p>
                                         </div>
                                         <span className="rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-                      {rcp.paymentMethod}
-                    </span>
+                                            {rcp.paymentMethod}
+                                        </span>
                                     </div>
 
                                     <div className="mt-3 space-y-1 text-sm">
@@ -168,8 +177,8 @@ export function EmployeeReceiptsPage() {
                                 <div className="flex justify-between">
                                     <span className="text-muted">Paid At:</span>
                                     <span className="font-medium text-ink">
-                    {formatDateTime((selectedReceipt.paymentDateTime ?? selectedReceipt.issuedAt)!)}
-                  </span>
+                                        {formatDateTime((selectedReceipt.paymentDateTime ?? selectedReceipt.issuedAt)!)}
+                                    </span>
                                 </div>
                             )}
                         </div>
@@ -178,8 +187,8 @@ export function EmployeeReceiptsPage() {
                             <div className="rounded-xl border border-(--line)">
                                 {selectedReceipt.items.map((item, idx) => (
                                     <div
-                                        key={idx}
-                                        className={`flex items-center justify-between px-3 py-2 ${
+                                        key={item.itemId ?? idx}
+                                        className={`flex items-start justify-between px-3 py-2 ${
                                             idx > 0 ? "border-t border-(--line)" : ""
                                         }`}
                                     >
@@ -188,10 +197,11 @@ export function EmployeeReceiptsPage() {
                                             <p className="text-xs text-muted">
                                                 {item.quantity} × {formatPrice(item.unitPrice)}
                                             </p>
+                                            <RemovedIngredientsNote ingredients={item.removedIngredients} />
                                         </div>
                                         <span className="font-semibold text-ink">
-                      {formatPrice(item.subtotal)}
-                    </span>
+                                            {formatPrice(item.subtotal)}
+                                        </span>
                                     </div>
                                 ))}
                             </div>
