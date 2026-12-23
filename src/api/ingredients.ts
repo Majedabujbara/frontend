@@ -1,15 +1,12 @@
 import { request } from "./http";
-import type { RecipeUnit } from "./items";
 
 export type IngredientBaseUnit = "KG" | "L" | "PCS";
 
-export type IngredientStockActionType =
-    | "ADMIN_PULL"
-    | "ORDER_DEDUCTION"
-    | "ORDER_CANCEL_RESTORE"
-    | "MANUAL_ADJUSTMENT"
-    | "SOFT_DELETE"
-    | "RESTORE";
+export type IngredientMovementType =
+    | "CENTRAL_ADJUSTMENT"
+    | "TRANSFER_OUT"
+    | "TRANSFER_IN"
+    | "ORDER_DEDUCTION";
 
 export interface Ingredient {
     ingredientId: number;
@@ -32,6 +29,15 @@ export interface UpdateIngredientRequest {
     name: string;
     baseUnit: IngredientBaseUnit;
     unitPrice: number;
+    /** Added to the central stock; 0 leaves it unchanged. */
+    quantityToAdd: number;
+}
+
+/** What an employee sees of the central stock when pulling ingredients. */
+export interface CentralIngredient {
+    ingredientId: number;
+    name: string;
+    baseUnit: IngredientBaseUnit;
     stockQuantity: number;
 }
 
@@ -52,36 +58,21 @@ export interface PullCafeteriaIngredientRequest {
 }
 
 export interface IngredientStockUpdateLog {
-    id: number;
+    movementId: number;
+    movementType: IngredientMovementType;
     ingredientId: number;
     ingredientName: string;
+    /** null = the central stock. */
     cafeteriaId: number | null;
-    actionType: IngredientStockActionType | string;
-    quantityBefore: number;
-    quantityAfter: number;
-    unit: IngredientBaseUnit | RecipeUnit | string;
-    performedByUserId?: number;
-    createdAt: string;
-}
-
-export interface IngredientAuditFilters {
-    cafeteriaId?: number;
-    ingredientId?: number;
-    actionType?: IngredientStockActionType | string;
-    from?: string;
-    to?: string;
-}
-
-function buildAuditQuery(filters?: IngredientAuditFilters): string {
-    if (!filters) return "";
-    const params = new URLSearchParams();
-    if (filters.cafeteriaId != null) params.set("cafeteriaId", String(filters.cafeteriaId));
-    if (filters.ingredientId != null) params.set("ingredientId", String(filters.ingredientId));
-    if (filters.actionType) params.set("actionType", filters.actionType);
-    if (filters.from) params.set("from", filters.from);
-    if (filters.to) params.set("to", filters.to);
-    const qs = params.toString();
-    return qs ? `?${qs}` : "";
+    cafeteriaName: string | null;
+    previousQuantity: number;
+    newQuantity: number;
+    changedQuantity: number;
+    unit: IngredientBaseUnit;
+    performedByUserId: number;
+    performedByName: string;
+    orderId: number | null;
+    updatedAt: string;
 }
 
 export const ingredientsApi = {
@@ -111,6 +102,11 @@ export const ingredientsApi = {
     },
 
     // --- Employee Cafeteria Stock (Task 02 / Task 07) ---
+    /** Active central ingredients an employee can pull from. */
+    centralList(signal?: AbortSignal): Promise<CentralIngredient[]> {
+        return request<CentralIngredient[]>("/api/employee/ingredients", { signal });
+    },
+
     cafeteriaList(cafeteriaId: number, signal?: AbortSignal): Promise<CafeteriaIngredientStock[]> {
         return request<CafeteriaIngredientStock[]>(
             `/api/employee/cafeterias/${cafeteriaId}/ingredients`,
@@ -146,23 +142,16 @@ export const ingredientsApi = {
     },
 
     // --- Read-Only Audit Logs (Task 04 / Task 07 / Task 08) ---
-    adminAuditLogs(
-        filters?: IngredientAuditFilters,
-        signal?: AbortSignal,
-    ): Promise<IngredientStockUpdateLog[]> {
-        return request<IngredientStockUpdateLog[]>(
-            `/api/admin/ingredient-stock-updates${buildAuditQuery(filters)}`,
-            { signal },
-        );
+    adminAuditLogs(signal?: AbortSignal): Promise<IngredientStockUpdateLog[]> {
+        return request<IngredientStockUpdateLog[]>("/api/admin/ingredients/history", { signal });
     },
 
     cafeteriaAuditLogs(
         cafeteriaId: number,
-        filters?: Omit<IngredientAuditFilters, "cafeteriaId">,
         signal?: AbortSignal,
     ): Promise<IngredientStockUpdateLog[]> {
         return request<IngredientStockUpdateLog[]>(
-            `/api/employee/cafeterias/${cafeteriaId}/ingredient-stock-updates${buildAuditQuery(filters)}`,
+            `/api/employee/cafeterias/${cafeteriaId}/ingredients/history`,
             { signal },
         );
     },

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ordersApi, type ReceiptResponse, type RemovedIngredient } from "@/api/orders";
+import { ordersApi, type ReceiptResponse } from "@/api/orders";
 import { paths } from "@/app/paths";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
@@ -11,11 +11,11 @@ import { Spinner } from "@/components/ui/Spinner";
 import { errorMessage } from "@/lib/errors";
 import { formatDateTime, formatPrice } from "@/lib/format";
 
-function RemovedIngredientsNote({ ingredients }: { ingredients?: RemovedIngredient[] }) {
+function RemovedIngredientsNote({ ingredients }: { ingredients?: string[] }) {
     if (!ingredients || ingredients.length === 0) return null;
     return (
         <p className="mt-0.5 text-xs text-rose-700">
-            Without: {ingredients.map((ing) => ing.name).join(", ")}
+            Without: {ingredients.join(", ")}
         </p>
     );
 }

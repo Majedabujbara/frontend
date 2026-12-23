@@ -15,12 +15,10 @@ import { formatDateTime } from "@/lib/format";
 
 const ACTION_TYPES = [
     "ALL",
-    "ADMIN_PULL",
+    "CENTRAL_ADJUSTMENT",
+    "TRANSFER_OUT",
+    "TRANSFER_IN",
     "ORDER_DEDUCTION",
-    "ORDER_CANCEL_RESTORE",
-    "MANUAL_ADJUSTMENT",
-    "SOFT_DELETE",
-    "RESTORE",
 ] as const;
 
 function actionButtonStyle(action: string): string {
@@ -28,9 +26,8 @@ function actionButtonStyle(action: string): string {
         case "CREATE":
         case "MENU_ITEM_ADDED":
         case "STOCK_UPDATED":
-        case "ADMIN_PULL":
-        case "RESTORE":
-        case "ORDER_CANCEL_RESTORE":
+        case "CENTRAL_ADJUSTMENT":
+        case "TRANSFER_IN":
             return "border-emerald-200 bg-emerald-50 text-emerald-700";
         case "ASSIGN":
         case "CAFETERIA_REASSIGNED":
@@ -38,14 +35,13 @@ function actionButtonStyle(action: string): string {
             return "border-sky-200 bg-sky-50 text-sky-700";
         case "UPDATE":
         case "PASSWORD":
-        case "MANUAL_ADJUSTMENT":
+        case "TRANSFER_OUT":
         case "ORDER_DEDUCTION":
             return "border-amber-200 bg-amber-50 text-amber-800";
         case "LOGIN":
             return "border-indigo-200 bg-indigo-50 text-indigo-700";
         case "DELETE":
         case "MENU_ITEM_REMOVED":
-        case "SOFT_DELETE":
             return "border-rose-200 bg-rose-50 text-rose-700";
         default:
             return "border-sky-200 bg-sky-50 text-sky-700";
@@ -74,18 +70,7 @@ export function AdminHistoryPage() {
         setIngLogsLoading(true);
         setIngLogsError(null);
         try {
-            const parsedCafeteriaId = cafeteriaFilter.trim() ? Number(cafeteriaFilter.trim()) : undefined;
-            const rows = await ingredientsApi.adminAuditLogs(
-                {
-                    ...(parsedCafeteriaId && Number.isFinite(parsedCafeteriaId) && parsedCafeteriaId > 0
-                        ? { cafeteriaId: parsedCafeteriaId }
-                        : {}),
-                    ...(actionTypeFilter !== "ALL" ? { actionType: actionTypeFilter } : {}),
-                    ...(fromDateFilter ? { from: fromDateFilter } : {}),
-                    ...(toDateFilter ? { to: toDateFilter } : {}),
-                },
-                signal,
-            );
+            const rows = await ingredientsApi.adminAuditLogs(signal);
             if (signal?.aborted) return;
             setIngredientLogs(Array.isArray(rows) ? rows : []);
         } catch (err) {
@@ -94,7 +79,7 @@ export function AdminHistoryPage() {
         } finally {
             setIngLogsLoading(false);
         }
-    }, [isAdmin, cafeteriaFilter, actionTypeFilter, fromDateFilter, toDateFilter]);
+    }, [isAdmin]);
 
     useEffect(() => {
         if (!isAdmin || activeTab !== "ingredients") return;
@@ -102,6 +87,17 @@ export function AdminHistoryPage() {
         void loadIngredientAuditLogs(controller.signal);
         return () => controller.abort();
     }, [isAdmin, activeTab, loadIngredientAuditLogs]);
+
+    // The backend returns the full history, so the filters run here
+    const visibleIngredientLogs = ingredientLogs.filter((log) => {
+        const day = log.updatedAt.slice(0, 10);
+        return (
+            (!cafeteriaFilter.trim() || log.cafeteriaId === Number(cafeteriaFilter)) &&
+            (actionTypeFilter === "ALL" || log.movementType === actionTypeFilter) &&
+            (!fromDateFilter || day >= fromDateFilter) &&
+            (!toDateFilter || day <= toDateFilter)
+        );
+    });
 
     const adminEntries = historyStore.getAdminEntries();
     const allEmployeeAndCafeteriaEntries = historyStore.getEmployeeEntries();
@@ -230,7 +226,7 @@ export function AdminHistoryPage() {
                             <Spinner />
                             <span>Loading ingredient stock updates…</span>
                         </div>
-                    ) : ingredientLogs.length === 0 ? (
+                    ) : visibleIngredientLogs.length === 0 ? (
                         <EmptyState title="No ingredient stock updates found">
                             No audit log records match the selected filters.
                         </EmptyState>
@@ -249,25 +245,25 @@ export function AdminHistoryPage() {
                                 </tr>
                                 </thead>
                                 <tbody className="divide-y divide-(--line)">
-                                {ingredientLogs.map((log) => (
-                                    <tr key={log.id} className="hover:bg-field/50">
-                                        <td className="px-4 py-3 text-muted">{formatDateTime(log.createdAt)}</td>
+                                {visibleIngredientLogs.map((log) => (
+                                    <tr key={log.movementId} className="hover:bg-field/50">
+                                        <td className="px-4 py-3 text-muted">{formatDateTime(log.updatedAt)}</td>
                                         <td className="px-4 py-3 font-medium text-ink">
                                             {log.ingredientName} (#{log.ingredientId})
                                         </td>
                                         <td className="px-4 py-3 text-ink">
-                                            {log.cafeteriaId != null ? `#${log.cafeteriaId}` : "Admin / System"}
+                                            {log.cafeteriaId != null ? `${log.cafeteriaName} (#${log.cafeteriaId})` : "Central stock"}
                                         </td>
                                         <td className="px-4 py-3">
                                                 <span
-                                                    className={`inline-flex items-center rounded-lg border px-2.5 py-1 text-xs font-semibold ${actionButtonStyle(log.actionType)}`}
+                                                    className={`inline-flex items-center rounded-lg border px-2.5 py-1 text-xs font-semibold ${actionButtonStyle(log.movementType)}`}
                                                 >
-                                                    {log.actionType}
+                                                    {log.movementType}
                                                 </span>
                                         </td>
-                                        <td className="px-4 py-3 text-ink tabular-nums">{log.quantityBefore}</td>
+                                        <td className="px-4 py-3 text-ink tabular-nums">{log.previousQuantity}</td>
                                         <td className="px-4 py-3 font-semibold text-ink tabular-nums">
-                                            {log.quantityAfter}
+                                            {log.newQuantity}
                                         </td>
                                         <td className="px-4 py-3 text-muted">{log.unit}</td>
                                     </tr>

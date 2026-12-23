@@ -6,7 +6,6 @@ import {
     type ConfirmPaymentResponse,
     type OrderResponse,
     type OrderStatus,
-    type RemovedIngredient,
 } from "@/api/orders";
 import { paths } from "@/app/paths";
 import { Alert } from "@/components/ui/Alert";
@@ -40,11 +39,11 @@ function statusBadgeClass(status: OrderStatus): string {
     }
 }
 
-function RemovedIngredientsNote({ ingredients }: { ingredients?: RemovedIngredient[] }) {
+function RemovedIngredientsNote({ ingredients }: { ingredients?: string[] }) {
     if (!ingredients || ingredients.length === 0) return null;
     return (
         <p className="mt-0.5 text-xs text-rose-700">
-            Without: {ingredients.map((ing) => ing.name).join(", ")}
+            Without: {ingredients.join(", ")}
         </p>
     );
 }

@@ -3,17 +3,17 @@
  */
 import { request } from "./http";
 
-export type RecipeUnit = "G" | "ML" | "PCS";
+export type RecipeUnit = "G" | "KG" | "ML" | "L" | "PCS";
 
 export interface RecipeIngredientInput {
   ingredientId: number;
-  quantityRequired: number;
+  quantity: number;
   unit: RecipeUnit;
   isRemovable: boolean;
 }
 
 export interface RecipeIngredientResponse extends RecipeIngredientInput {
-  ingredientName?: string;
+  name?: string;
 }
 
 export interface UpdateItemRecipeRequest {

@@ -4,7 +4,7 @@ import { cafeteriasApi } from "@/api/cafeterias";
 import {
     ingredientsApi,
     type CafeteriaIngredientStock,
-    type Ingredient,
+    type CentralIngredient,
 } from "@/api/ingredients";
 import { inventoryApi, type StockRecord } from "@/api/inventory";
 import type { Item } from "@/api/items";
@@ -44,7 +44,7 @@ export function InventoryPage() {
 
     // Sprint 6 Task 07: Cafeteria ingredient stock & pull from admin catalog
     const [cafeteriaIngredients, setCafeteriaIngredients] = useState<CafeteriaIngredientStock[]>([]);
-    const [adminIngredients, setAdminIngredients] = useState<Ingredient[]>([]);
+    const [adminIngredients, setAdminIngredients] = useState<CentralIngredient[]>([]);
     const [selectedIngredientId, setSelectedIngredientId] = useState<string>("");
     const [pullQuantity, setPullQuantity] = useState<string>("");
     const [pulling, setPulling] = useState(false);
@@ -77,7 +77,7 @@ export function InventoryPage() {
             try {
                 const [cafList, catalogList] = await Promise.all([
                     ingredientsApi.cafeteriaList(cafeteriaId, signal),
-                    ingredientsApi.adminList(false, signal).catch(() => []),
+                    ingredientsApi.centralList(signal),
                 ]);
                 if (signal?.aborted) return;
                 setCafeteriaIngredients(Array.isArray(cafList) ? cafList : []);
@@ -293,7 +293,7 @@ export function InventoryPage() {
                                         >
                                             {adminIngredients.map((ing) => (
                                                 <option key={ing.ingredientId} value={ing.ingredientId}>
-                                                    {ing.name} ({ing.baseUnit})
+                                                    {ing.name} ({ing.stockQuantity} {ing.baseUnit} available)
                                                 </option>
                                             ))}
                                         </select>

@@ -26,7 +26,7 @@ export function EmployeeStockHistoryPage() {
                 inventoryApi.history(signal),
                 inventoryApi.list(signal),
                 user.cafeteriaId != null
-                    ? ingredientsApi.cafeteriaAuditLogs(user.cafeteriaId, undefined, signal).catch(() => [])
+                    ? ingredientsApi.cafeteriaAuditLogs(user.cafeteriaId, signal)
                     : Promise.resolve([]),
             ]);
             setEntries(historyRows);
@@ -161,16 +161,16 @@ export function EmployeeStockHistoryPage() {
                             </tr>
                         ) : (
                             ingredientLogs.map((log) => (
-                                <tr key={log.id} className="hover:bg-slate-50/70">
+                                <tr key={log.movementId} className="hover:bg-slate-50/70">
                                     <td className="px-3 py-2 text-slate-600">
-                                        {new Date(log.createdAt).toLocaleString()}
+                                        {new Date(log.updatedAt).toLocaleString()}
                                     </td>
                                     <td className="px-3 py-2 font-medium text-slate-900">
                                         {log.ingredientName} (#{log.ingredientId})
                                     </td>
-                                    <td className="px-3 py-2 font-semibold text-slate-800">{log.actionType}</td>
-                                    <td className="px-3 py-2 text-slate-700">{log.quantityBefore}</td>
-                                    <td className="px-3 py-2 font-semibold text-slate-900">{log.quantityAfter}</td>
+                                    <td className="px-3 py-2 font-semibold text-slate-800">{log.movementType}</td>
+                                    <td className="px-3 py-2 text-slate-700">{log.previousQuantity}</td>
+                                    <td className="px-3 py-2 font-semibold text-slate-900">{log.newQuantity}</td>
                                     <td className="px-3 py-2 text-slate-600">{log.unit}</td>
                                 </tr>
                             ))

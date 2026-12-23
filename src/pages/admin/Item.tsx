@@ -36,7 +36,12 @@ type DialogState =
     | { kind: "delete"; item: Item }
     | { kind: "recipe"; item: Item };
 
-const RECIPE_UNITS: RecipeUnit[] = ["G", "ML", "PCS"];
+/** Units a recipe can use for each base unit; the first one is the default. */
+const RECIPE_UNITS: Record<IngredientBaseUnit, RecipeUnit[]> = {
+    KG: ["G", "KG"],
+    L: ["ML", "L"],
+    PCS: ["PCS"],
+};
 const BASE_UNITS: IngredientBaseUnit[] = ["KG", "L", "PCS"];
 
 const fields: FormField<ItemFormValues>[] = [
@@ -140,7 +145,7 @@ export function ItemPage() {
         setIngName(ing.name);
         setIngBaseUnit(ing.baseUnit);
         setIngUnitPrice(String(ing.unitPrice));
-        setIngStockQty(String(ing.stockQuantity));
+        setIngStockQty("0"); // when editing, this box holds the quantity to add
         setIngFormError(null);
     }
 
@@ -159,7 +164,7 @@ export function ItemPage() {
             return;
         }
         if (!Number.isFinite(stockQuantity) || stockQuantity < 0) {
-            setIngFormError("Stock quantity must be a valid non-negative number.");
+            setIngFormError("Quantity must be a valid non-negative number.");
             return;
         }
 
@@ -171,7 +176,7 @@ export function ItemPage() {
                     name: trimmedName,
                     baseUnit: ingBaseUnit,
                     unitPrice,
-                    stockQuantity,
+                    quantityToAdd: stockQuantity,
                 });
                 toast.success(`Updated ingredient "${trimmedName}".`);
             } else {
@@ -212,13 +217,22 @@ export function ItemPage() {
         }
     }
 
+    function unitsFor(ingredientId: number): RecipeUnit[] {
+        const ingredient = ingredients.find((x) => x.ingredientId === ingredientId);
+        return ingredient ? RECIPE_UNITS[ingredient.baseUnit] : ["G"];
+    }
+
+    function defaultUnit(ingredientId: number): RecipeUnit {
+        return unitsFor(ingredientId)[0] ?? "G";
+    }
+
     function openRecipeDialog(item: Item) {
         const firstActiveId = ingredients.find((x) => !x.deletedAt && x.active !== false)?.ingredientId ?? 0;
         const existing =
             item.ingredients && item.ingredients.length > 0
                 ? item.ingredients.map((r) => ({
                     ingredientId: r.ingredientId,
-                    quantityRequired: r.quantityRequired,
+                    quantity: r.quantity,
                     unit: r.unit,
                     isRemovable: Boolean(r.isRemovable),
                 }))
@@ -226,8 +240,8 @@ export function ItemPage() {
                     ? [
                         {
                             ingredientId: firstActiveId,
-                            quantityRequired: 1,
-                            unit: "G" as RecipeUnit,
+                            quantity: 1,
+                            unit: defaultUnit(firstActiveId),
                             isRemovable: false,
                         },
                     ]
@@ -243,8 +257,8 @@ export function ItemPage() {
             ...prev,
             {
                 ingredientId: defaultId,
-                quantityRequired: 1,
-                unit: "G",
+                quantity: 1,
+                unit: defaultUnit(defaultId),
                 isRemovable: false,
             },
         ]);
@@ -271,7 +285,7 @@ export function ItemPage() {
                 setRecipeError("Please select a valid ingredient for every recipe row.");
                 return;
             }
-            if (!Number.isFinite(row.quantityRequired) || row.quantityRequired <= 0) {
+            if (!Number.isFinite(row.quantity) || row.quantity <= 0) {
                 setRecipeError("Quantity required must be greater than 0.");
                 return;
             }
@@ -283,7 +297,7 @@ export function ItemPage() {
             await itemsApi.updateRecipe(dialog.item.itemId, {
                 ingredients: recipeRows.map((r) => ({
                     ingredientId: Number(r.ingredientId),
-                    quantityRequired: Number(r.quantityRequired),
+                    quantity: Number(r.quantity),
                     unit: r.unit,
                     isRemovable: Boolean(r.isRemovable),
                 })),
@@ -406,9 +420,15 @@ export function ItemPage() {
                                                 <label className="mb-1 block text-xs text-muted">Ingredient</label>
                                                 <select
                                                     value={row.ingredientId}
-                                                    onChange={(e) =>
-                                                        updateRecipeRow(idx, { ingredientId: Number(e.target.value) })
-                                                    }
+                                                    onChange={(e) => {
+                                                        const ingredientId = Number(e.target.value);
+                                                        updateRecipeRow(idx, {
+                                                            ingredientId,
+                                                            unit: unitsFor(ingredientId).includes(row.unit)
+                                                                ? row.unit
+                                                                : defaultUnit(ingredientId),
+                                                        });
+                                                    }}
                                                     className="w-full rounded-lg border border-(--line) bg-white px-2 py-1.5 text-xs text-ink"
                                                 >
                                                     <option value={0}>Select ingredient</option>
@@ -425,11 +445,11 @@ export function ItemPage() {
                                                 <input
                                                     type="number"
                                                     step="any"
-                                                    min="0.01"
-                                                    value={row.quantityRequired}
+                                                    min="0.001"
+                                                    value={row.quantity}
                                                     onChange={(e) =>
                                                         updateRecipeRow(idx, {
-                                                            quantityRequired: Number(e.target.value),
+                                                            quantity: Number(e.target.value),
                                                         })
                                                     }
                                                     className="w-full rounded-lg border border-(--line) bg-white px-2 py-1.5 text-xs text-ink"
@@ -445,7 +465,7 @@ export function ItemPage() {
                                                     }
                                                     className="w-full rounded-lg border border-(--line) bg-white px-2 py-1.5 text-xs text-ink"
                                                 >
-                                                    {RECIPE_UNITS.map((u) => (
+                                                    {unitsFor(row.ingredientId).map((u) => (
                                                         <option key={u} value={u}>
                                                             {u}
                                                         </option>
@@ -637,7 +657,9 @@ export function ItemPage() {
                         />
                     </div>
                     <div>
-                        <label className="mb-1 block text-xs font-medium text-muted">Stock Qty</label>
+                        <label className="mb-1 block text-xs font-medium text-muted">
+                            {editingIngredientId != null ? "Add quantity" : "Stock Qty"}
+                        </label>
                         <input
                             type="number"
                             step="any"
