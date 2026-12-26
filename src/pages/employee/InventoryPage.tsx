@@ -209,7 +209,6 @@ export function InventoryPage() {
     return (
         <AsyncView state={state} onRetry={state.reload}>
             {({ stock, available, cafeteriaName }) => {
-                const totalUnits = stock.reduce((sum, s) => sum + s.quantity, 0);
                 const removedCount = stock.filter((s) => !s.itemActiveInCatalog).length;
                 const nothingToAdd = available.length === 0;
                 const resolvedCafeteriaId = user.cafeteriaId ?? 0;
@@ -234,9 +233,8 @@ export function InventoryPage() {
                             }
                         />
 
-                        <div className="mb-6 grid gap-4 sm:grid-cols-3">
+                        <div className="mb-6 grid gap-4 sm:grid-cols-2">
                             <SummaryCard label="Products in stock" value={stock.length} />
-                            <SummaryCard label="Total units" value={totalUnits} />
                             <SummaryCard
                                 label="Removed from catalog"
                                 value={removedCount}

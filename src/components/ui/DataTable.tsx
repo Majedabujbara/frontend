@@ -22,7 +22,7 @@ export function getCrudActionButtonClass(label: string, tone?: TableRowAction<un
         return "inline-flex cursor-pointer items-center justify-center rounded-lg border border-rose-300 bg-rose-100 px-3 py-1 text-xs font-semibold text-rose-800 transition-colors hover:bg-rose-200";
     }
     if (normalized.includes("edit") || normalized.includes("update")) {
-        return "inline-flex cursor-pointer items-center justify-center rounded-lg border border-orange-300 bg-orange-100 px-3 py-1 text-xs font-semibold text-orange-800 transition-colors hover:bg-orange-200";
+        return "inline-flex cursor-pointer items-center justify-center rounded-lg border border-(--border) bg-(--surface-subtle) px-3 py-1 text-xs font-semibold text-(--primary-hover) transition-colors hover:bg-(--border)";
     }
     if (normalized.includes("history")) {
         return "inline-flex cursor-pointer items-center justify-center rounded-lg border border-sky-300 bg-sky-100 px-3 py-1 text-xs font-semibold text-sky-800 transition-colors hover:bg-sky-200";
