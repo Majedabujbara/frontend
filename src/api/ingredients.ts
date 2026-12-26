@@ -12,7 +12,7 @@ export interface Ingredient {
     ingredientId: number;
     name: string;
     baseUnit: IngredientBaseUnit;
-    unitPrice: number;
+    buyPrice: number;
     stockQuantity: number;
     active?: boolean;
     deletedAt?: string | null;
@@ -21,14 +21,14 @@ export interface Ingredient {
 export interface CreateIngredientRequest {
     name: string;
     baseUnit: IngredientBaseUnit;
-    unitPrice: number;
+    buyPrice: number;
     stockQuantity: number;
 }
 
 export interface UpdateIngredientRequest {
     name: string;
     baseUnit: IngredientBaseUnit;
-    unitPrice: number;
+    buyPrice: number;
     /** Added to the central stock; 0 leaves it unchanged. */
     quantityToAdd: number;
 }

@@ -17,7 +17,12 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { useToast } from "@/components/ui/Toast";
 import { errorMessage } from "@/lib/errors";
-import { formatPrice } from "@/lib/format";
+import {
+    formatPrice,
+    isPartialDecimal,
+    normalizeDecimalInput,
+    roundDecimal,
+} from "@/lib/format";
 import { useAsync } from "@/lib/useAsync";
 import { AddStockDialog } from "./AddStockDialog";
 import { ReplenishDialog } from "./ReplenishDialog";
@@ -69,6 +74,11 @@ export function InventoryPage() {
         [user.cafeteriaId],
     );
 
+    const cafeteriaDisplayName =
+        state.status === "success"
+            ? (state.data.cafeteriaName ?? `Cafeteria #${user.cafeteriaId ?? ""}`)
+            : `Cafeteria #${user.cafeteriaId ?? ""}`;
+
     const loadCafeteriaIngredients = useCallback(
         async (signal?: AbortSignal) => {
             const cafeteriaId = user.cafeteriaId;
@@ -105,9 +115,16 @@ export function InventoryPage() {
         e.preventDefault();
         if (user.cafeteriaId == null) return;
         const ingredientId = Number(selectedIngredientId);
-        const quantity = Number(pullQuantity);
+        const quantity = roundDecimal(pullQuantity, 3);
         if (!Number.isFinite(ingredientId) || ingredientId <= 0 || !Number.isFinite(quantity) || quantity <= 0) {
             setIngredientActionError("Please select an ingredient and enter a valid positive quantity.");
+            return;
+        }
+        const selectedIngredient = adminIngredients.find((ing) => ing.ingredientId === ingredientId);
+        if (selectedIngredient && quantity > selectedIngredient.stockQuantity) {
+            setIngredientActionError(
+                `Only ${selectedIngredient.stockQuantity} ${selectedIngredient.baseUnit} available in the central stock.`,
+            );
             return;
         }
 
@@ -115,6 +132,18 @@ export function InventoryPage() {
         setIngredientActionError(null);
         try {
             await ingredientsApi.pullToCafeteria(user.cafeteriaId, { ingredientId, quantity });
+            const ingredientName = selectedIngredient?.name ?? `#${ingredientId}`;
+            const ingredientUnit = selectedIngredient?.baseUnit ?? "";
+            historyStore.recordEmployeeAction({
+                employeeId: user.id,
+                employeeName: user.fullName,
+                employeeEmail: user.email,
+                employeeOutOfWork: false,
+                cafeteriaId: user.cafeteriaId,
+                cafeteriaName: cafeteriaDisplayName,
+                action: "INGREDIENT_PULLED",
+                details: `Pulled ${quantity} ${ingredientUnit} of "${ingredientName}" from central stock.`,
+            });
             setPullQuantity("");
             toast.success("Ingredient pulled into cafeteria stock.");
             await loadCafeteriaIngredients();
@@ -134,9 +163,29 @@ export function InventoryPage() {
         try {
             if (isActive) {
                 await ingredientsApi.softDeleteInCafeteria(user.cafeteriaId, row.ingredientId);
+                historyStore.recordEmployeeAction({
+                    employeeId: user.id,
+                    employeeName: user.fullName,
+                    employeeEmail: user.email,
+                    employeeOutOfWork: false,
+                    cafeteriaId: user.cafeteriaId,
+                    cafeteriaName: cafeteriaDisplayName,
+                    action: "INGREDIENT_DISABLED",
+                    details: `Disabled ingredient "${row.ingredientName}" in this cafeteria.`,
+                });
                 toast.success(`${row.ingredientName} disabled in this cafeteria.`);
             } else {
                 await ingredientsApi.restoreInCafeteria(user.cafeteriaId, row.ingredientId);
+                historyStore.recordEmployeeAction({
+                    employeeId: user.id,
+                    employeeName: user.fullName,
+                    employeeEmail: user.email,
+                    employeeOutOfWork: false,
+                    cafeteriaId: user.cafeteriaId,
+                    cafeteriaName: cafeteriaDisplayName,
+                    action: "INGREDIENT_RESTORED",
+                    details: `Restored ingredient "${row.ingredientName}" in this cafeteria.`,
+                });
                 toast.success(`${row.ingredientName} restored in this cafeteria.`);
             }
             await loadCafeteriaIngredients();
@@ -209,7 +258,6 @@ export function InventoryPage() {
     return (
         <AsyncView state={state} onRetry={state.reload}>
             {({ stock, available, cafeteriaName }) => {
-                const totalUnits = stock.reduce((sum, s) => sum + s.quantity, 0);
                 const removedCount = stock.filter((s) => !s.itemActiveInCatalog).length;
                 const nothingToAdd = available.length === 0;
                 const resolvedCafeteriaId = user.cafeteriaId ?? 0;
@@ -234,9 +282,8 @@ export function InventoryPage() {
                             }
                         />
 
-                        <div className="mb-6 grid gap-4 sm:grid-cols-3">
+                        <div className="mb-6 grid gap-4 sm:grid-cols-2">
                             <SummaryCard label="Products in stock" value={stock.length} />
-                            <SummaryCard label="Total units" value={totalUnits} />
                             <SummaryCard
                                 label="Removed from catalog"
                                 value={removedCount}
@@ -257,6 +304,7 @@ export function InventoryPage() {
 
                         <p className="mt-3 text-xs text-muted">
                             Prices come from the shared catalog. Quantities can only be added here, never lowered.
+                            New products are hidden from the customer menu until you enable them on the Menu page.
                         </p>
 
                         <section className="mt-8 space-y-4 rounded-2xl border border-(--line) bg-white p-5 shadow-xs">
@@ -266,7 +314,7 @@ export function InventoryPage() {
                                         Cafeteria Ingredients Stock
                                     </h2>
                                     <p className="text-xs text-muted">
-                                        Pull ingredients from admin stock or soft-delete/restore local cafeteria stock.
+                                        Pull ingredients from admin stock or disable/restore local cafeteria stock.
                                     </p>
                                 </div>
                                 <Button
@@ -281,7 +329,7 @@ export function InventoryPage() {
                             {ingredientActionError && <Alert>{ingredientActionError}</Alert>}
 
                             {adminIngredients.length > 0 && (
-                                <form onSubmit={handlePullIngredient} className="flex flex-wrap items-end gap-3">
+                                <form onSubmit={handlePullIngredient} noValidate className="flex flex-wrap items-end gap-3">
                                     <div className="min-w-48 flex-1">
                                         <label className="mb-1 block text-xs font-medium text-muted">
                                             Admin Ingredient
@@ -304,10 +352,20 @@ export function InventoryPage() {
                                         </label>
                                         <input
                                             type="number"
-                                            step="any"
+                                            step="1"
                                             min="0.01"
+                                            max={
+                                                adminIngredients.find(
+                                                    (ing) => String(ing.ingredientId) === selectedIngredientId,
+                                                )?.stockQuantity
+                                            }
                                             value={pullQuantity}
-                                            onChange={(e) => setPullQuantity(e.target.value)}
+                                            onChange={(e) => {
+                                                if (isPartialDecimal(e.target.value, 3)) {
+                                                    setPullQuantity(e.target.value);
+                                                }
+                                            }}
+                                            onBlur={(e) => setPullQuantity(normalizeDecimalInput(e.target.value, 3))}
                                             placeholder="0.0"
                                             className="w-full rounded-xl border border-(--line) bg-white px-3 py-2 text-sm text-ink"
                                         />
@@ -394,8 +452,8 @@ export function InventoryPage() {
                                         employeeOutOfWork: false,
                                         cafeteriaId: resolvedCafeteriaId,
                                         cafeteriaName: resolvedCafeteriaName,
-                                        action: "MENU_ITEM_ADDED",
-                                        details: `Added "${record.itemName}" with initial quantity ${record.quantity} to ${resolvedCafeteriaName}.`,
+                                        action: "PRODUCT_ADDED",
+                                        details: `Added "${record.itemName}" with initial quantity ${record.quantity} to ${resolvedCafeteriaName} inventory (hidden from customer menu until enabled).`,
                                     });
                                     toast.success(`${record.itemName} added with ${record.quantity} in stock.`);
                                     state.reload();

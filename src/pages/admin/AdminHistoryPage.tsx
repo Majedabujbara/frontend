@@ -24,8 +24,13 @@ const ACTION_TYPES = [
 function actionButtonStyle(action: string): string {
     switch (action) {
         case "CREATE":
+        case "PRODUCT_ADDED":
         case "MENU_ITEM_ADDED":
+        case "MENU_ITEMS_ADDED":
+        case "INGREDIENT_PULLED":
+        case "INGREDIENT_RESTORED":
         case "STOCK_UPDATED":
+        case "STOCK_PULLED":
         case "CENTRAL_ADJUSTMENT":
         case "TRANSFER_IN":
             return "border-emerald-200 bg-emerald-50 text-emerald-700";
@@ -42,6 +47,7 @@ function actionButtonStyle(action: string): string {
             return "border-indigo-200 bg-indigo-50 text-indigo-700";
         case "DELETE":
         case "MENU_ITEM_REMOVED":
+        case "INGREDIENT_DISABLED":
             return "border-rose-200 bg-rose-50 text-rose-700";
         default:
             return "border-sky-200 bg-sky-50 text-sky-700";

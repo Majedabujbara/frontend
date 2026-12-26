@@ -91,6 +91,10 @@ export function AddStockDialog({
             placeholder="20"
             required
         />
+
+        <p className="text-xs text-muted">
+          New products stay hidden from the customer menu until you tick them on the Menu page.
+        </p>
       </FormDialog>
   );
 }

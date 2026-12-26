@@ -9,7 +9,7 @@ export function AuthLayout() {
             <div className="w-full max-w-md">
                 <div className="mb-6 flex flex-col items-center text-center">
                     <div className="inline-flex items-center gap-2.5 rounded-full border border-line bg-white/95 px-4 py-1.5 shadow-xs backdrop-blur-xs">
-                        <span className="h-2.5 w-2.5 rounded-full bg-[#E05A2B]" />
+                        <span className="h-2.5 w-2.5 rounded-full bg-(--primary)" />
                         <span className="text-lg font-bold tracking-tight text-brand">
                             Luqmatna
                         </span>

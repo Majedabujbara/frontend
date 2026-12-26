@@ -26,7 +26,7 @@
 }
 
 @theme {
-  --font-sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-sans: 'IBM Plex Sans Arabic','Inter',system-ui,sans-serif;
 
   --color-cream: var(--bg);
   --color-ink: var(--ink);

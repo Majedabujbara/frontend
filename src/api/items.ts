@@ -42,6 +42,10 @@ export const itemsApi = {
   list: (signal?: AbortSignal) =>
       request<Item[]>("/api/admin/items", { signal }),
 
+  /** EMPLOYEE read-only catalog of active items (with recipes). */
+  employeeCatalog: (signal?: AbortSignal) =>
+      request<Item[]>("/api/employee/catalog-items", { signal }),
+
   get: (id: number, signal?: AbortSignal) =>
       request<Item>(`/api/admin/items/${id}`, { signal }),
 
