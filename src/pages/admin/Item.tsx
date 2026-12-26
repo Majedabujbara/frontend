@@ -64,8 +64,8 @@ const fields: FormField<ItemFormValues>[] = [
         maxLength: 500,
         pattern: "https?://\\S+",
         title: "Image URL must start with http:// or https:// and contain no spaces.",
-        placeholder: "https://…",
-        hint: "Optional. A link to a photo of the item.",
+        placeholder: "https://example.com/image.jpg",
+        hint: "Optional. Paste a direct image link starting with http:// or https:// (from your browser or hosted storage).",
     },
     {
         name: "description",
