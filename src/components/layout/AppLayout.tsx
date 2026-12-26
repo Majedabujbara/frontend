@@ -73,7 +73,7 @@ export function AppLayout() {
                     <span
                         className={`size-2 rounded-full transition-opacity ${
                             active
-                                ? "bg-(--accent) opacity-100"
+                                ? "bg-(--primary) opacity-100"
                                 : "bg-white/50 opacity-0 group-hover:opacity-100"
                         }`}
                     />

@@ -13,19 +13,14 @@ export interface CreateOrderRequest {
     items: OrderItemInput[];
 }
 
-export interface RemovedIngredient {
-    ingredientId?: number;
-    id?: number;
-    name: string;
-}
-
 export interface OrderItemResponse {
     itemId?: number;
     itemName: string;
     quantity: number;
     unitPrice: number;
     subtotal: number;
-    removedIngredients?: RemovedIngredient[];
+    /** Ingredient names, as they were when the order was placed. */
+    removedIngredients?: string[];
 }
 
 export interface OrderResponse {
@@ -146,8 +141,8 @@ export const ordersApi = {
     },
 
     cancelEmployeeOrder(orderId: number, signal?: AbortSignal): Promise<OrderResponse> {
-        return request<OrderResponse>(`/api/orders/${orderId}/cancel`, {
-            method: "POST",
+        return request<OrderResponse>(`/api/employee/orders/${orderId}/cancel`, {
+            method: "PATCH",
             signal,
         });
     },

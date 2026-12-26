@@ -21,13 +21,22 @@ import { ResourceFormDialog } from "@/components/layout/ResourceFormDialog";
 import { ResourcePage } from "@/components/layout/ResourcePage";
 import type { Column, FormField } from "@/components/layout/resource";
 import { errorMessage } from "@/lib/errors";
-import { formatPrice } from "@/lib/format";
+import {
+    formatPrice,
+    isPartialDecimal,
+    MAX_QUANTITY,
+    normalizeDecimalInput,
+    roundDecimal,
+} from "@/lib/format";
 import { useAsync } from "@/lib/useAsync";
 
 interface ItemFormValues {
     name: string;
     price: string;
 }
+
+/** Local recipe row: quantity kept as text so the field can be emptied while editing; parsed on save. */
+type RecipeRow = Omit<RecipeIngredientInput, "quantity"> & { quantity: string };
 
 type DialogState =
     | { kind: "create" }
@@ -36,7 +45,12 @@ type DialogState =
     | { kind: "delete"; item: Item }
     | { kind: "recipe"; item: Item };
 
-const RECIPE_UNITS: RecipeUnit[] = ["G", "ML", "PCS"];
+/** Units a recipe can use for each base unit; the first one is the default. */
+const RECIPE_UNITS: Record<IngredientBaseUnit, RecipeUnit[]> = {
+    KG: ["G", "KG"],
+    L: ["ML", "L"],
+    PCS: ["PCS"],
+};
 const BASE_UNITS: IngredientBaseUnit[] = ["KG", "L", "PCS"];
 
 const fields: FormField<ItemFormValues>[] = [
@@ -80,16 +94,16 @@ export function ItemPage() {
     const [ingLoading, setIngLoading] = useState(false);
     const [ingError, setIngError] = useState<string | null>(null);
     const [ingFormError, setIngFormError] = useState<string | null>(null);
-    const [editingIngredientId, setEditingIngredientId] = useState<number | null>(null);
+    const [editIngredient, setEditIngredient] = useState<Ingredient | null>(null);
     const [ingName, setIngName] = useState("");
     const [ingBaseUnit, setIngBaseUnit] = useState<IngredientBaseUnit>("KG");
-    const [ingUnitPrice, setIngUnitPrice] = useState("");
+    const [ingBuyPrice, setIngBuyPrice] = useState("");
     const [ingStockQty, setIngStockQty] = useState("");
     const [savingIngredient, setSavingIngredient] = useState(false);
     const [busyIngredientId, setBusyIngredientId] = useState<number | null>(null);
 
     // Task 08: Item Recipe editor state
-    const [recipeRows, setRecipeRows] = useState<RecipeIngredientInput[]>([]);
+    const [recipeRows, setRecipeRows] = useState<RecipeRow[]>([]);
     const [recipeError, setRecipeError] = useState<string | null>(null);
     const [savingRecipe, setSavingRecipe] = useState(false);
 
@@ -127,62 +141,55 @@ export function ItemPage() {
     }
 
     function resetIngredientForm() {
-        setEditingIngredientId(null);
         setIngName("");
         setIngBaseUnit("KG");
-        setIngUnitPrice("");
+        setIngBuyPrice("");
         setIngStockQty("");
-        setIngFormError(null);
-    }
-
-    function startEditIngredient(ing: Ingredient) {
-        setEditingIngredientId(ing.ingredientId);
-        setIngName(ing.name);
-        setIngBaseUnit(ing.baseUnit);
-        setIngUnitPrice(String(ing.unitPrice));
-        setIngStockQty(String(ing.stockQuantity));
         setIngFormError(null);
     }
 
     async function handleSaveIngredient(e: SyntheticEvent<HTMLFormElement>) {
         e.preventDefault();
         const trimmedName = ingName.trim();
-        const unitPrice = Number(ingUnitPrice);
-        const stockQuantity = Number(ingStockQty);
+        const buyPrice = roundDecimal(ingBuyPrice, 2);
+        const stockQuantity = roundDecimal(ingStockQty, 3);
 
         if (trimmedName.length < 2) {
             setIngFormError("Ingredient name must be at least 2 characters.");
             return;
         }
-        if (!Number.isFinite(unitPrice) || unitPrice < 0) {
-            setIngFormError("Unit price must be a valid non-negative number.");
+        if (!Number.isFinite(buyPrice) || buyPrice < 0) {
+            setIngFormError("Buy price must be a valid non-negative number.");
             return;
         }
         if (!Number.isFinite(stockQuantity) || stockQuantity < 0) {
-            setIngFormError("Stock quantity must be a valid non-negative number.");
+            setIngFormError("Quantity must be a valid non-negative number.");
+            return;
+        }
+        if (stockQuantity > MAX_QUANTITY) {
+            setIngFormError("Quantity is too large.");
             return;
         }
 
         setSavingIngredient(true);
         setIngFormError(null);
         try {
-            if (editingIngredientId != null) {
-                await ingredientsApi.adminUpdate(editingIngredientId, {
-                    name: trimmedName,
-                    baseUnit: ingBaseUnit,
-                    unitPrice,
-                    stockQuantity,
-                });
-                toast.success(`Updated ingredient "${trimmedName}".`);
-            } else {
-                await ingredientsApi.adminCreate({
-                    name: trimmedName,
-                    baseUnit: ingBaseUnit,
-                    unitPrice,
-                    stockQuantity,
-                });
-                toast.success(`Created ingredient "${trimmedName}".`);
-            }
+            const created = await ingredientsApi.adminCreate({
+                name: trimmedName,
+                baseUnit: ingBaseUnit,
+                buyPrice,
+                stockQuantity,
+            });
+            historyStore.recordAdminAction({
+                actorName: user.fullName,
+                actorEmail: user.email,
+                action: "CREATE",
+                entity: "INGREDIENT",
+                targetLabel: created.name,
+                status: "AVAILABLE",
+                details: `Created ingredient "${created.name}" (${created.stockQuantity} ${created.baseUnit}, buy price ${formatPrice(created.buyPrice)}).`,
+            });
+            toast.success(`Created ingredient "${trimmedName}".`);
             resetIngredientForm();
             await loadIngredients(includeDeleted);
         } catch (err) {
@@ -198,10 +205,28 @@ export function ItemPage() {
         setIngError(null);
         try {
             if (isDeleted) {
-                await ingredientsApi.adminRestore(ing.ingredientId);
+                const restored = await ingredientsApi.adminRestore(ing.ingredientId);
+                historyStore.recordAdminAction({
+                    actorName: user.fullName,
+                    actorEmail: user.email,
+                    action: "UPDATE",
+                    entity: "INGREDIENT",
+                    targetLabel: restored.name,
+                    status: "AVAILABLE",
+                    details: `Restored ingredient "${restored.name}" (${restored.baseUnit}, buy price ${formatPrice(restored.buyPrice)}).`,
+                });
                 toast.success(`Restored ingredient "${ing.name}".`);
             } else {
                 await ingredientsApi.adminSoftDelete(ing.ingredientId);
+                historyStore.recordAdminAction({
+                    actorName: user.fullName,
+                    actorEmail: user.email,
+                    action: "DELETE",
+                    entity: "INGREDIENT",
+                    targetLabel: ing.name,
+                    status: "NOT_AVAILABLE",
+                    details: `Disabled ingredient "${ing.name}" (#${ing.ingredientId}).`,
+                });
                 toast.success(`Disabled ingredient "${ing.name}".`);
             }
             await loadIngredients(includeDeleted);
@@ -212,13 +237,22 @@ export function ItemPage() {
         }
     }
 
+    function unitsFor(ingredientId: number): RecipeUnit[] {
+        const ingredient = ingredients.find((x) => x.ingredientId === ingredientId);
+        return ingredient ? RECIPE_UNITS[ingredient.baseUnit] : ["G"];
+    }
+
+    function defaultUnit(ingredientId: number): RecipeUnit {
+        return unitsFor(ingredientId)[0] ?? "G";
+    }
+
     function openRecipeDialog(item: Item) {
         const firstActiveId = ingredients.find((x) => !x.deletedAt && x.active !== false)?.ingredientId ?? 0;
         const existing =
             item.ingredients && item.ingredients.length > 0
                 ? item.ingredients.map((r) => ({
                     ingredientId: r.ingredientId,
-                    quantityRequired: r.quantityRequired,
+                    quantity: String(r.quantity),
                     unit: r.unit,
                     isRemovable: Boolean(r.isRemovable),
                 }))
@@ -226,8 +260,8 @@ export function ItemPage() {
                     ? [
                         {
                             ingredientId: firstActiveId,
-                            quantityRequired: 1,
-                            unit: "G" as RecipeUnit,
+                            quantity: "1",
+                            unit: defaultUnit(firstActiveId),
                             isRemovable: false,
                         },
                     ]
@@ -243,14 +277,14 @@ export function ItemPage() {
             ...prev,
             {
                 ingredientId: defaultId,
-                quantityRequired: 1,
-                unit: "G",
+                quantity: "1",
+                unit: defaultUnit(defaultId),
                 isRemovable: false,
             },
         ]);
     }
 
-    function updateRecipeRow(index: number, patch: Partial<RecipeIngredientInput>) {
+    function updateRecipeRow(index: number, patch: Partial<RecipeRow>) {
         setRecipeError(null);
         setRecipeRows((prev) =>
             prev.map((row, idx) => (idx === index ? { ...row, ...patch } : row)),
@@ -271,8 +305,13 @@ export function ItemPage() {
                 setRecipeError("Please select a valid ingredient for every recipe row.");
                 return;
             }
-            if (!Number.isFinite(row.quantityRequired) || row.quantityRequired <= 0) {
+            const parsedQuantity = roundDecimal(row.quantity, 3);
+            if (!Number.isFinite(parsedQuantity) || parsedQuantity <= 0) {
                 setRecipeError("Quantity required must be greater than 0.");
+                return;
+            }
+            if (parsedQuantity > MAX_QUANTITY) {
+                setRecipeError("Quantity required is too large.");
                 return;
             }
         }
@@ -283,10 +322,29 @@ export function ItemPage() {
             await itemsApi.updateRecipe(dialog.item.itemId, {
                 ingredients: recipeRows.map((r) => ({
                     ingredientId: Number(r.ingredientId),
-                    quantityRequired: Number(r.quantityRequired),
+                    quantity: roundDecimal(r.quantity, 3),
                     unit: r.unit,
                     isRemovable: Boolean(r.isRemovable),
                 })),
+            });
+            const recipeSummary = recipeRows
+                .map((r) => {
+                    const ing = ingredients.find((x) => x.ingredientId === Number(r.ingredientId));
+                    const optional = r.isRemovable ? " (optional)" : "";
+                    return `${ing?.name ?? `#${r.ingredientId}`} ${roundDecimal(r.quantity, 3)} ${r.unit}${optional}`;
+                })
+                .join(", ");
+            historyStore.recordAdminAction({
+                actorName: user.fullName,
+                actorEmail: user.email,
+                action: "UPDATE",
+                entity: "ITEM",
+                targetLabel: dialog.item.name,
+                status: "AVAILABLE",
+                details:
+                    recipeRows.length === 0
+                        ? `Removed recipe for "${dialog.item.name}".`
+                        : `Updated recipe for "${dialog.item.name}" (${recipeRows.length} ingredient(s)): ${recipeSummary}.`,
             });
             done(`Saved recipe for ${dialog.item.name}.`);
         } catch (err) {
@@ -379,7 +437,7 @@ export function ItemPage() {
                             </>
                         }
                     >
-                        <form id="item-recipe-form" onSubmit={handleSaveRecipe} className="space-y-4 text-sm">
+                        <form id="item-recipe-form" onSubmit={handleSaveRecipe} noValidate className="space-y-4 text-sm">
                             <div className="flex items-center justify-between gap-2">
                                 <p className="text-xs text-muted">
                                     Leave empty for ready/packaged items without ingredients.
@@ -406,9 +464,15 @@ export function ItemPage() {
                                                 <label className="mb-1 block text-xs text-muted">Ingredient</label>
                                                 <select
                                                     value={row.ingredientId}
-                                                    onChange={(e) =>
-                                                        updateRecipeRow(idx, { ingredientId: Number(e.target.value) })
-                                                    }
+                                                    onChange={(e) => {
+                                                        const ingredientId = Number(e.target.value);
+                                                        updateRecipeRow(idx, {
+                                                            ingredientId,
+                                                            unit: unitsFor(ingredientId).includes(row.unit)
+                                                                ? row.unit
+                                                                : defaultUnit(ingredientId),
+                                                        });
+                                                    }}
                                                     className="w-full rounded-lg border border-(--line) bg-white px-2 py-1.5 text-xs text-ink"
                                                 >
                                                     <option value={0}>Select ingredient</option>
@@ -424,12 +488,17 @@ export function ItemPage() {
                                                 <label className="mb-1 block text-xs text-muted">Qty Required</label>
                                                 <input
                                                     type="number"
-                                                    step="any"
-                                                    min="0.01"
-                                                    value={row.quantityRequired}
-                                                    onChange={(e) =>
+                                                    step="1"
+                                                    min="0.001"
+                                                    value={row.quantity}
+                                                    onChange={(e) => {
+                                                        if (isPartialDecimal(e.target.value, 3)) {
+                                                            updateRecipeRow(idx, { quantity: e.target.value });
+                                                        }
+                                                    }}
+                                                    onBlur={(e) =>
                                                         updateRecipeRow(idx, {
-                                                            quantityRequired: Number(e.target.value),
+                                                            quantity: normalizeDecimalInput(e.target.value, 3),
                                                         })
                                                     }
                                                     className="w-full rounded-lg border border-(--line) bg-white px-2 py-1.5 text-xs text-ink"
@@ -445,7 +514,7 @@ export function ItemPage() {
                                                     }
                                                     className="w-full rounded-lg border border-(--line) bg-white px-2 py-1.5 text-xs text-ink"
                                                 >
-                                                    {RECIPE_UNITS.map((u) => (
+                                                    {unitsFor(row.ingredientId).map((u) => (
                                                         <option key={u} value={u}>
                                                             {u}
                                                         </option>
@@ -573,7 +642,7 @@ export function ItemPage() {
                             Central Ingredients Catalog
                         </h2>
                         <p className="text-xs text-muted">
-                            Create, update, soft-delete, and restore system-wide ingredients.
+                            Create, update, disable, and restore system-wide ingredients.
                         </p>
                     </div>
                     <div className="flex items-center gap-3">
@@ -583,7 +652,7 @@ export function ItemPage() {
                                 checked={includeDeleted}
                                 onChange={(e) => setIncludeDeleted(e.target.checked)}
                             />
-                            <span>Include soft-deleted</span>
+                            <span>Show disabled ingredients</span>
                         </label>
                         <Button
                             type="button"
@@ -599,7 +668,7 @@ export function ItemPage() {
                 {ingError && <Alert>{ingError}</Alert>}
                 {ingFormError && <Alert>{ingFormError}</Alert>}
 
-                <form onSubmit={handleSaveIngredient} className="grid gap-3 sm:grid-cols-5 sm:items-end">
+                <form onSubmit={handleSaveIngredient} noValidate className="grid gap-3 sm:grid-cols-5 sm:items-end">
                     <div>
                         <label className="mb-1 block text-xs font-medium text-muted">Name</label>
                         <input
@@ -625,13 +694,18 @@ export function ItemPage() {
                         </select>
                     </div>
                     <div>
-                        <label className="mb-1 block text-xs font-medium text-muted">Unit Price</label>
+                        <label className="mb-1 block text-xs font-medium text-muted">Buy Price</label>
                         <input
                             type="number"
-                            step="any"
+                            step="0.01"
                             min="0"
-                            value={ingUnitPrice}
-                            onChange={(e) => setIngUnitPrice(e.target.value)}
+                            value={ingBuyPrice}
+                            onChange={(e) => {
+                                if (isPartialDecimal(e.target.value, 2)) {
+                                    setIngBuyPrice(e.target.value);
+                                }
+                            }}
+                            onBlur={(e) => setIngBuyPrice(normalizeDecimalInput(e.target.value, 2))}
                             placeholder="12.5"
                             className="w-full rounded-xl border border-(--line) bg-white px-3 py-2 text-sm text-ink"
                         />
@@ -640,27 +714,23 @@ export function ItemPage() {
                         <label className="mb-1 block text-xs font-medium text-muted">Stock Qty</label>
                         <input
                             type="number"
-                            step="any"
+                            step="1"
                             min="0"
                             value={ingStockQty}
-                            onChange={(e) => setIngStockQty(e.target.value)}
+                            onChange={(e) => {
+                                if (isPartialDecimal(e.target.value, 3)) {
+                                    setIngStockQty(e.target.value);
+                                }
+                            }}
+                            onBlur={(e) => setIngStockQty(normalizeDecimalInput(e.target.value, 3))}
                             placeholder="30.0"
                             className="w-full rounded-xl border border-(--line) bg-white px-3 py-2 text-sm text-ink"
                         />
                     </div>
                     <div className="flex items-center gap-2">
                         <Button type="submit" disabled={savingIngredient}>
-                            {savingIngredient
-                                ? "Saving…"
-                                : editingIngredientId != null
-                                    ? "Update"
-                                    : "Add Ingredient"}
+                            {savingIngredient ? "Saving…" : "Add Ingredient"}
                         </Button>
-                        {editingIngredientId != null && (
-                            <Button type="button" variant="secondary" onClick={resetIngredientForm}>
-                                Cancel
-                            </Button>
-                        )}
                     </div>
                 </form>
 
@@ -670,7 +740,7 @@ export function ItemPage() {
                         <tr>
                             <th className="px-3 py-2">Name</th>
                             <th className="px-3 py-2">Unit</th>
-                            <th className="px-3 py-2">Price</th>
+                            <th className="px-3 py-2">Buy Price</th>
                             <th className="px-3 py-2">Stock</th>
                             <th className="px-3 py-2">Status</th>
                             <th className="px-3 py-2 text-right">Actions</th>
@@ -691,7 +761,7 @@ export function ItemPage() {
                                     <tr key={ing.ingredientId}>
                                         <td className="px-3 py-2 font-medium text-ink">{ing.name}</td>
                                         <td className="px-3 py-2 text-muted">{ing.baseUnit}</td>
-                                        <td className="px-3 py-2 text-ink">{formatPrice(ing.unitPrice)}</td>
+                                        <td className="px-3 py-2 text-ink">{formatPrice(ing.buyPrice)}</td>
                                         <td className="px-3 py-2 font-semibold text-ink">{ing.stockQuantity}</td>
                                         <td className="px-3 py-2">
                                                 <span
@@ -709,7 +779,7 @@ export function ItemPage() {
                                                 <Button
                                                     type="button"
                                                     variant="secondary"
-                                                    onClick={() => startEditIngredient(ing)}
+                                                    onClick={() => setEditIngredient(ing)}
                                                 >
                                                     Edit
                                                 </Button>
@@ -734,7 +804,118 @@ export function ItemPage() {
                         </tbody>
                     </table>
                 </div>
+
+                {editIngredient && (
+                    <IngredientEditDialog
+                        ingredient={editIngredient}
+                        onClose={() => setEditIngredient(null)}
+                        onSaved={async (updated, quantityAdded) => {
+                            setEditIngredient(null);
+                            historyStore.recordAdminAction({
+                                actorName: user.fullName,
+                                actorEmail: user.email,
+                                action: "UPDATE",
+                                entity: "INGREDIENT",
+                                targetLabel: updated.name,
+                                status: "AVAILABLE",
+                                details:
+                                    quantityAdded > 0
+                                        ? `Updated ingredient "${updated.name}" (${updated.baseUnit}, buy price ${formatPrice(updated.buyPrice)}) and added ${quantityAdded} ${updated.baseUnit} to central stock.`
+                                        : `Updated ingredient "${updated.name}" (${updated.baseUnit}, buy price ${formatPrice(updated.buyPrice)}).`,
+                            });
+                            toast.success(`Updated ingredient "${updated.name}".`);
+                            await loadIngredients(includeDeleted);
+                        }}
+                    />
+                )}
             </section>
         </div>
+    );
+}
+
+interface IngredientEditValues {
+    name: string;
+    baseUnit: string;
+    buyPrice: string;
+    quantity: string;
+}
+
+const INGREDIENT_EDIT_FIELDS: readonly FormField<IngredientEditValues>[] = [
+    {
+        name: "name",
+        label: "Name",
+        type: "text",
+        required: true,
+        minLength: 2,
+        maxLength: 120,
+        pattern: "[A-Za-z\\u0600-\\u06FF]{2,}(?: [A-Za-z\\u0600-\\u06FF]+)*",
+        title: "Name must contain letters only (no numbers or symbols), with a single space between words.",
+    },
+    {
+        name: "baseUnit",
+        label: "Base Unit",
+        type: "select",
+        options: [
+            { value: "KG", label: "KG" },
+            { value: "L", label: "L" },
+            { value: "PCS", label: "PCS" },
+        ],
+        required: true,
+    },
+    {
+        name: "buyPrice",
+        label: "Buy Price",
+        type: "number",
+        required: true,
+        min: 0,
+        step: 0.01,
+    },
+    {
+        name: "quantity",
+        label: "Add quantity",
+        type: "number",
+        min: 0,
+        step: 1,
+    },
+];
+
+function IngredientEditDialog({
+    ingredient,
+    onClose,
+    onSaved,
+}: {
+    ingredient: Ingredient;
+    onClose: () => void;
+    onSaved: (updated: Ingredient, quantityAdded: number) => void;
+}) {
+    return (
+        <ResourceFormDialog
+            title={`Edit ingredient — ${ingredient.name}`}
+            submitLabel="Save changes"
+            fields={INGREDIENT_EDIT_FIELDS}
+            initialValues={{
+                name: ingredient.name,
+                baseUnit: ingredient.baseUnit,
+                buyPrice: String(ingredient.buyPrice),
+                quantity: "0",
+            }}
+            onSubmit={async (values) => {
+                const trimmedName = values.name.trim();
+                const buyPrice = Number(values.buyPrice);
+                const quantityToAdd = Number(values.quantity);
+                if (trimmedName.length < 2) throw new Error("Ingredient name must be at least 2 characters.");
+                if (!Number.isFinite(buyPrice) || buyPrice < 0) throw new Error("Buy price must be a valid non-negative number.");
+                if (!Number.isFinite(quantityToAdd) || quantityToAdd < 0) throw new Error("Quantity must be a valid non-negative number.");
+                const updated = await ingredientsApi.adminUpdate(ingredient.ingredientId, {
+                    name: trimmedName,
+                    baseUnit: values.baseUnit as IngredientBaseUnit,
+                    buyPrice,
+                    quantityToAdd,
+                });
+                return { updated, quantityToAdd };
+            }}
+            onSaved={(result) => onSaved(result.updated, result.quantityToAdd)}
+            onClose={onClose}
+        />
     );
 }
