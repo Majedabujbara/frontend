@@ -1,15 +1,36 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { historyStore } from "@/app/history";
+import {
+    ingredientsApi,
+    type IngredientStockUpdateLog,
+} from "@/api/ingredients";
 import { useCurrentUser } from "@/auth/AuthContext";
+import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { Spinner } from "@/components/ui/Spinner";
+import { errorMessage } from "@/lib/errors";
+import { formatDateTime } from "@/lib/format";
+
+const ACTION_TYPES = [
+    "ALL",
+    "ADMIN_PULL",
+    "ORDER_DEDUCTION",
+    "ORDER_CANCEL_RESTORE",
+    "MANUAL_ADJUSTMENT",
+    "SOFT_DELETE",
+    "RESTORE",
+] as const;
 
 function actionButtonStyle(action: string): string {
     switch (action) {
         case "CREATE":
         case "MENU_ITEM_ADDED":
         case "STOCK_UPDATED":
+        case "ADMIN_PULL":
+        case "RESTORE":
+        case "ORDER_CANCEL_RESTORE":
             return "border-emerald-200 bg-emerald-50 text-emerald-700";
         case "ASSIGN":
         case "CAFETERIA_REASSIGNED":
@@ -17,11 +38,14 @@ function actionButtonStyle(action: string): string {
             return "border-sky-200 bg-sky-50 text-sky-700";
         case "UPDATE":
         case "PASSWORD":
+        case "MANUAL_ADJUSTMENT":
+        case "ORDER_DEDUCTION":
             return "border-amber-200 bg-amber-50 text-amber-800";
         case "LOGIN":
             return "border-indigo-200 bg-indigo-50 text-indigo-700";
         case "DELETE":
         case "MENU_ITEM_REMOVED":
+        case "SOFT_DELETE":
             return "border-rose-200 bg-rose-50 text-rose-700";
         default:
             return "border-sky-200 bg-sky-50 text-sky-700";
@@ -32,7 +56,52 @@ export function AdminHistoryPage() {
     const user = useCurrentUser();
     const isAdmin = user.role === "ADMIN";
     const isEmployee = user.role === "EMPLOYEE";
-    const [activeTab, setActiveTab] = useState<"admin" | "employee">(isAdmin ? "employee" : "employee");
+    const [activeTab, setActiveTab] = useState<"admin" | "employee" | "ingredients">(
+        isAdmin ? "employee" : "employee",
+    );
+
+    // Sprint 6 Task 08: Read-only INGREDIENT_STOCK_UPDATES audit log for Admin
+    const [ingredientLogs, setIngredientLogs] = useState<IngredientStockUpdateLog[]>([]);
+    const [ingLogsLoading, setIngLogsLoading] = useState(false);
+    const [ingLogsError, setIngLogsError] = useState<string | null>(null);
+    const [cafeteriaFilter, setCafeteriaFilter] = useState("");
+    const [actionTypeFilter, setActionTypeFilter] = useState<string>("ALL");
+    const [fromDateFilter, setFromDateFilter] = useState("");
+    const [toDateFilter, setToDateFilter] = useState("");
+
+    const loadIngredientAuditLogs = useCallback(async (signal?: AbortSignal) => {
+        if (!isAdmin) return;
+        setIngLogsLoading(true);
+        setIngLogsError(null);
+        try {
+            const parsedCafeteriaId = cafeteriaFilter.trim() ? Number(cafeteriaFilter.trim()) : undefined;
+            const rows = await ingredientsApi.adminAuditLogs(
+                {
+                    ...(parsedCafeteriaId && Number.isFinite(parsedCafeteriaId) && parsedCafeteriaId > 0
+                        ? { cafeteriaId: parsedCafeteriaId }
+                        : {}),
+                    ...(actionTypeFilter !== "ALL" ? { actionType: actionTypeFilter } : {}),
+                    ...(fromDateFilter ? { from: fromDateFilter } : {}),
+                    ...(toDateFilter ? { to: toDateFilter } : {}),
+                },
+                signal,
+            );
+            if (signal?.aborted) return;
+            setIngredientLogs(Array.isArray(rows) ? rows : []);
+        } catch (err) {
+            if ((err as { name?: string })?.name === "AbortError") return;
+            setIngLogsError(errorMessage(err));
+        } finally {
+            setIngLogsLoading(false);
+        }
+    }, [isAdmin, cafeteriaFilter, actionTypeFilter, fromDateFilter, toDateFilter]);
+
+    useEffect(() => {
+        if (!isAdmin || activeTab !== "ingredients") return;
+        const controller = new AbortController();
+        void loadIngredientAuditLogs(controller.signal);
+        return () => controller.abort();
+    }, [isAdmin, activeTab, loadIngredientAuditLogs]);
 
     const adminEntries = historyStore.getAdminEntries();
     const allEmployeeAndCafeteriaEntries = historyStore.getEmployeeEntries();
@@ -56,7 +125,7 @@ export function AdminHistoryPage() {
                 title="History"
                 description={
                     isAdmin
-                        ? "All staff & cafeteria history and administrative operations, preserved after soft deletion."
+                        ? "All staff & cafeteria history, ingredient audit logs, and administrative operations, preserved after soft deletion."
                         : "Your personal activity and stock updates log, preserved after transfers or soft deletion."
                 }
             />
@@ -68,7 +137,7 @@ export function AdminHistoryPage() {
                         variant={activeTab === "employee" ? "primary" : "secondary"}
                         onClick={() => setActiveTab("employee")}
                     >
-                        Staff &amp; cafeteria history ({allEmployeeAndCafeteriaEntries.length})
+                        Staff & cafeteria history ({allEmployeeAndCafeteriaEntries.length})
                     </Button>
                     <Button
                         type="button"
@@ -77,10 +146,138 @@ export function AdminHistoryPage() {
                     >
                         Admin actions ({adminEntries.length})
                     </Button>
+                    <Button
+                        type="button"
+                        variant={activeTab === "ingredients" ? "primary" : "secondary"}
+                        onClick={() => setActiveTab("ingredients")}
+                    >
+                        Ingredient stock updates ({ingredientLogs.length})
+                    </Button>
                 </div>
             )}
 
-            {isAdmin && activeTab === "admin" ? (
+            {isAdmin && activeTab === "ingredients" ? (
+                <div className="space-y-4 rounded-2xl border border-(--line) bg-white p-5 shadow-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h2 className="text-base font-semibold text-ink">
+                                Ingredient Stock Updates Audit Log (Read-Only)
+                            </h2>
+                            <p className="text-xs text-muted">
+                                Filter by cafeteria ID, action type, or date range. Audit records cannot be edited or deleted.
+                            </p>
+                        </div>
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            onClick={() => void loadIngredientAuditLogs()}
+                            disabled={ingLogsLoading}
+                        >
+                            Refresh
+                        </Button>
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-4">
+                        <div>
+                            <label className="mb-1 block text-xs font-medium text-muted">Cafeteria ID</label>
+                            <input
+                                type="number"
+                                min="1"
+                                value={cafeteriaFilter}
+                                onChange={(e) => setCafeteriaFilter(e.target.value)}
+                                placeholder="All cafeterias"
+                                className="w-full rounded-xl border border-(--line) bg-white px-3 py-2 text-sm text-ink"
+                            />
+                        </div>
+                        <div>
+                            <label className="mb-1 block text-xs font-medium text-muted">Action Type</label>
+                            <select
+                                value={actionTypeFilter}
+                                onChange={(e) => setActionTypeFilter(e.target.value)}
+                                className="w-full rounded-xl border border-(--line) bg-white px-3 py-2 text-sm text-ink"
+                            >
+                                {ACTION_TYPES.map((type) => (
+                                    <option key={type} value={type}>
+                                        {type}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <div>
+                            <label className="mb-1 block text-xs font-medium text-muted">From Date</label>
+                            <input
+                                type="date"
+                                value={fromDateFilter}
+                                onChange={(e) => setFromDateFilter(e.target.value)}
+                                className="w-full rounded-xl border border-(--line) bg-white px-3 py-2 text-sm text-ink"
+                            />
+                        </div>
+                        <div>
+                            <label className="mb-1 block text-xs font-medium text-muted">To Date</label>
+                            <input
+                                type="date"
+                                value={toDateFilter}
+                                onChange={(e) => setToDateFilter(e.target.value)}
+                                className="w-full rounded-xl border border-(--line) bg-white px-3 py-2 text-sm text-ink"
+                            />
+                        </div>
+                    </div>
+
+                    {ingLogsError && <Alert>{ingLogsError}</Alert>}
+
+                    {ingLogsLoading ? (
+                        <div className="flex items-center gap-2 py-6 text-sm text-muted">
+                            <Spinner />
+                            <span>Loading ingredient stock updates…</span>
+                        </div>
+                    ) : ingredientLogs.length === 0 ? (
+                        <EmptyState title="No ingredient stock updates found">
+                            No audit log records match the selected filters.
+                        </EmptyState>
+                    ) : (
+                        <div className="overflow-x-auto rounded-xl border border-(--line)">
+                            <table className="w-full border-collapse text-left text-sm">
+                                <thead>
+                                <tr className="border-b border-(--line) bg-field text-xs font-semibold tracking-wider text-muted uppercase">
+                                    <th className="px-4 py-3">Time</th>
+                                    <th className="px-4 py-3">Ingredient</th>
+                                    <th className="px-4 py-3">Cafeteria</th>
+                                    <th className="px-4 py-3">Action</th>
+                                    <th className="px-4 py-3">Before</th>
+                                    <th className="px-4 py-3">After</th>
+                                    <th className="px-4 py-3">Unit</th>
+                                </tr>
+                                </thead>
+                                <tbody className="divide-y divide-(--line)">
+                                {ingredientLogs.map((log) => (
+                                    <tr key={log.id} className="hover:bg-field/50">
+                                        <td className="px-4 py-3 text-muted">{formatDateTime(log.createdAt)}</td>
+                                        <td className="px-4 py-3 font-medium text-ink">
+                                            {log.ingredientName} (#{log.ingredientId})
+                                        </td>
+                                        <td className="px-4 py-3 text-ink">
+                                            {log.cafeteriaId != null ? `#${log.cafeteriaId}` : "Admin / System"}
+                                        </td>
+                                        <td className="px-4 py-3">
+                                                <span
+                                                    className={`inline-flex items-center rounded-lg border px-2.5 py-1 text-xs font-semibold ${actionButtonStyle(log.actionType)}`}
+                                                >
+                                                    {log.actionType}
+                                                </span>
+                                        </td>
+                                        <td className="px-4 py-3 text-ink tabular-nums">{log.quantityBefore}</td>
+                                        <td className="px-4 py-3 font-semibold text-ink tabular-nums">
+                                            {log.quantityAfter}
+                                        </td>
+                                        <td className="px-4 py-3 text-muted">{log.unit}</td>
+                                    </tr>
+                                ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </div>
+            ) : isAdmin && activeTab === "admin" ? (
                 adminEntries.length === 0 ? (
                     <EmptyState title="No admin actions recorded yet">
                         Actions like creating cafeterias, assigning employees, updating info, or deleting records appear here.

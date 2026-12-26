@@ -73,7 +73,7 @@ export function AppLayout() {
                     <span
                         className={`size-2 rounded-full transition-opacity ${
                             active
-                                ? "bg-[#E05A2B] opacity-100"
+                                ? "bg-(--accent) opacity-100"
                                 : "bg-white/50 opacity-0 group-hover:opacity-100"
                         }`}
                     />
@@ -87,7 +87,7 @@ export function AppLayout() {
                 to={paths.profile}
                 className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 outline-none transition-all duration-150 hover:border-white/20 hover:bg-white/10"
             >
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#E05A2B] text-xs font-bold text-white shadow-xs">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-(--primary) text-xs font-bold text-white shadow-xs">
                 {user.fullName?.trim()?.charAt(0)?.toUpperCase() || "U"}
               </div>
               <div className="min-w-0 flex-1">
@@ -104,7 +104,7 @@ export function AppLayout() {
                 variant="secondary"
                 onClick={handleLogout}
                 disabled={signingOut}
-                className="w-full border-white/20 bg-white/10 text-white hover:border-[#E05A2B] hover:bg-[#E05A2B] hover:text-white"
+                className="w-full border-white/20 bg-white/10 text-white hover:border-(--primary) hover:bg-(--primary) hover:text-white"
             >
               {signingOut ? "Signing out…" : "Sign out"}
             </Button>

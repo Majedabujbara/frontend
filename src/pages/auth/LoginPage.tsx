@@ -79,7 +79,7 @@ export function LoginPage() {
             <Button
                 type="submit"
                 disabled={submitting}
-                className="w-full !border-transparent !bg-[#E05A2B] !text-white shadow-sm transition-all hover:!bg-[#C24B22] active:scale-[0.99]"
+                className="w-full !border-transparent !bg-(--primary) !text-white shadow-sm transition-all hover:!bg-(--primary-hover) active:scale-[0.99]"
             >
                 {submitting ? "Signing in…" : "Sign in"}
             </Button>

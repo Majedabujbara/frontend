@@ -5,6 +5,7 @@ import {
     type Cafeteria,
     type CafeteriaDetail,
     type CafeteriaMenuItem,
+    type MenuIngredient,
 } from "@/api/cafeterias";
 import { inventoryApi } from "@/api/inventory";
 import { itemsApi } from "@/api/items";
@@ -36,6 +37,21 @@ function normalizeMenuItems(raw: unknown): CafeteriaMenuItem[] {
     return [];
 }
 
+function getIngredientId(ing: MenuIngredient, index: number): number {
+    return ing.ingredientId ?? ing.id ?? index;
+}
+
+function isIngredientRemovable(ing: MenuIngredient): boolean {
+    return Boolean(ing.isRemovable ?? ing.removable ?? false);
+}
+
+function resolveMenuAvailability(item: CafeteriaMenuItem, isCustomer: boolean): boolean {
+    if (typeof item.available === "boolean") return item.available;
+    if (typeof item.isAvailable === "boolean") return item.isAvailable;
+    if (!isCustomer && typeof item.quantity === "number") return item.quantity > 0;
+    return true;
+}
+
 export function CafeteriaMenuPage() {
     const params = useParams<{ id?: string; cafeteriaId?: string }>();
     const navigate = useNavigate();
@@ -51,6 +67,8 @@ export function CafeteriaMenuPage() {
 
     // Customer cart: itemId -> quantity
     const [cart, setCart] = useState<Record<number, number>>({});
+    // Customer removed optional ingredient IDs per itemId
+    const [removedIngredientsByItem, setRemovedIngredientsByItem] = useState<Record<number, number[]>>({});
     const [submittingOrder, setSubmittingOrder] = useState(false);
     const [orderError, setOrderError] = useState<string | null>(null);
 
@@ -126,9 +144,10 @@ export function CafeteriaMenuPage() {
         return () => controller.abort();
     }, [cafeteriaId, user.role, reloadKey]);
 
-    // Reset cart when switching cafeterias
+    // Reset cart and removed ingredients when switching cafeterias
     useEffect(() => {
         setCart({});
+        setRemovedIngredientsByItem({});
         setOrderError(null);
     }, [cafeteriaId]);
 
@@ -138,16 +157,33 @@ export function CafeteriaMenuPage() {
                 const itemId = Number(idStr);
                 const item = menuItems.find((m, idx) => (m.itemId ?? m.id ?? idx) === itemId);
                 if (!item || qty <= 0) return null;
+
+                const removableIds = new Set(
+                    (item.ingredients ?? [])
+                        .map((ing, i) => (isIngredientRemovable(ing) ? getIngredientId(ing, i) : null))
+                        .filter((id): id is number => id != null),
+                );
+
+                const removedIds = (removedIngredientsByItem[itemId] ?? []).filter((id) =>
+                    removableIds.has(id),
+                );
+
+                const removedNames = (item.ingredients ?? [])
+                    .filter((ing, i) => isIngredientRemovable(ing) && removedIds.includes(getIngredientId(ing, i)))
+                    .map((ing) => ing.name);
+
                 return {
                     itemId,
                     name: item.name,
                     price: item.price,
                     quantity: qty,
                     subtotal: item.price * qty,
+                    removedIngredientIds: removedIds,
+                    removedIngredientNames: removedNames,
                 };
             })
             .filter((x): x is NonNullable<typeof x> => x != null);
-    }, [cart, menuItems]);
+    }, [cart, menuItems, removedIngredientsByItem]);
 
     const estimatedTotal = useMemo(
         () => cartEntries.reduce((sum, entry) => sum + entry.subtotal, 0),
@@ -161,9 +197,30 @@ export function CafeteriaMenuPage() {
             if (nextQty <= 0) {
                 const copy = { ...prev };
                 delete copy[itemId];
+                setRemovedIngredientsByItem((prevRemoved) => {
+                    const nextRemoved = { ...prevRemoved };
+                    delete nextRemoved[itemId];
+                    return nextRemoved;
+                });
                 return copy;
             }
             return { ...prev, [itemId]: nextQty };
+        });
+    }
+
+    function toggleRemoveIngredient(itemId: number, ingredientId: number, removable: boolean) {
+        if (!removable) return;
+        setOrderError(null);
+        setRemovedIngredientsByItem((prev) => {
+            const current = prev[itemId] ?? [];
+            const exists = current.includes(ingredientId);
+            const nextList = exists
+                ? current.filter((id) => id !== ingredientId)
+                : [...current, ingredientId];
+            return {
+                ...prev,
+                [itemId]: nextList,
+            };
         });
     }
 
@@ -177,13 +234,16 @@ export function CafeteriaMenuPage() {
                 items: cartEntries.map((entry) => ({
                     itemId: entry.itemId,
                     quantity: entry.quantity,
+                    ...(entry.removedIngredientIds.length > 0
+                        ? { removedIngredientIds: entry.removedIngredientIds }
+                        : {}),
                 })),
             });
             setCart({});
+            setRemovedIngredientsByItem({});
             toast.success(`Order #${created.orderId} placed! Total: ${formatPrice(created.totalAmount)}`);
             navigate(paths.customerOrders);
         } catch (err) {
-            // Shown in the order summary; no toast, so the message appears only once.
             setOrderError(errorMessage(err));
         } finally {
             setSubmittingOrder(false);
@@ -273,11 +333,14 @@ export function CafeteriaMenuPage() {
                             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                                 {menuItems.map((item, index) => {
                                     const id = item.itemId ?? item.id ?? index;
-                                    const isAvailable =
-                                        item.available ?? (typeof item.quantity === "number" ? item.quantity > 0 : true);
+                                    const isAvailable = resolveMenuAvailability(item, user.role === "CUSTOMER");
                                     const qtyInCart = cart[id] ?? 0;
-                                    // Stop "+" at the available stock, without showing the number to customers.
-                                    const atStockLimit = typeof item.quantity === "number" && qtyInCart >= item.quantity;
+                                    const atStockLimit =
+                                        user.role !== "CUSTOMER" &&
+                                        typeof item.quantity === "number" &&
+                                        qtyInCart >= item.quantity;
+                                    const ingredients = item.ingredients ?? [];
+                                    const removedForItem = removedIngredientsByItem[id] ?? [];
 
                                     return (
                                         <div
@@ -294,9 +357,49 @@ export function CafeteriaMenuPage() {
                                                                 : "border-rose-300 bg-rose-100 text-rose-800"
                                                         }`}
                                                     >
-{isAvailable ? "Available" : "Unavailable"}                          </span>
+                                                        {isAvailable ? "Available" : "Unavailable"}
+                                                    </span>
                                                 </div>
                                                 <p className="mt-2 text-sm font-medium text-ink">{formatPrice(item.price)}</p>
+
+                                                {user.role === "CUSTOMER" && isAvailable && ingredients.length > 0 && (
+                                                    <div className="mt-3 space-y-1.5 border-t border-(--line) pt-2.5">
+                                                        <p className="text-xs font-medium text-muted">Ingredients:</p>
+                                                        <div className="flex flex-wrap gap-1.5">
+                                                            {ingredients.map((ing, ingIdx) => {
+                                                                const ingId = getIngredientId(ing, ingIdx);
+                                                                const removable = isIngredientRemovable(ing);
+                                                                const isRemoved = removable && removedForItem.includes(ingId);
+
+                                                                return (
+                                                                    <button
+                                                                        key={ingId}
+                                                                        type="button"
+                                                                        disabled={!removable}
+                                                                        onClick={() => toggleRemoveIngredient(id, ingId, removable)}
+                                                                        title={
+                                                                            removable
+                                                                                ? isRemoved
+                                                                                    ? "Click to keep ingredient"
+                                                                                    : "Click to remove ingredient"
+                                                                                : "Required ingredient"
+                                                                        }
+                                                                        className={`rounded-lg border px-2 py-0.5 text-xs transition-colors ${
+                                                                            !removable
+                                                                                ? "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-500"
+                                                                                : isRemoved
+                                                                                    ? "border-rose-300 bg-rose-50 text-rose-700 line-through"
+                                                                                    : "border-(--line) bg-white text-ink hover:bg-field"
+                                                                        }`}
+                                                                    >
+                                                                        {ing.name}
+                                                                        {!removable ? " (fixed)" : isRemoved ? " (removed)" : ""}
+                                                                    </button>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    </div>
+                                                )}
                                             </div>
 
                                             {user.role === "CUSTOMER" && isAvailable && (
@@ -319,8 +422,8 @@ export function CafeteriaMenuPage() {
                                                                 -
                                                             </Button>
                                                             <span className="min-w-6 text-center text-sm font-semibold text-ink">
-                                {qtyInCart}
-                              </span>
+                                                                {qtyInCart}
+                                                            </span>
                                                             <Button
                                                                 type="button"
                                                                 variant="secondary"
@@ -362,6 +465,7 @@ export function CafeteriaMenuPage() {
                                     variant="secondary"
                                     onClick={() => {
                                         setCart({});
+                                        setRemovedIngredientsByItem({});
                                         setOrderError(null);
                                     }}
                                     disabled={submittingOrder}
@@ -378,11 +482,18 @@ export function CafeteriaMenuPage() {
 
                             <ul className="mt-3 divide-y divide-(--line) text-sm">
                                 {cartEntries.map((entry) => (
-                                    <li key={entry.itemId} className="flex items-center justify-between py-2">
-                    <span className="text-ink">
-                      {entry.name} × {entry.quantity}
-                    </span>
-                                        <span className="font-medium text-ink">{formatPrice(entry.subtotal)}</span>
+                                    <li key={entry.itemId} className="py-2">
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-ink">
+                                                {entry.name} × {entry.quantity}
+                                            </span>
+                                            <span className="font-medium text-ink">{formatPrice(entry.subtotal)}</span>
+                                        </div>
+                                        {entry.removedIngredientNames.length > 0 && (
+                                            <p className="mt-1 text-xs text-rose-700">
+                                                Without: {entry.removedIngredientNames.join(", ")}
+                                            </p>
+                                        )}
                                     </li>
                                 ))}
                             </ul>

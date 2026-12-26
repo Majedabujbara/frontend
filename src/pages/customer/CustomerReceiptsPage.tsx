@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ordersApi, type ReceiptResponse } from "@/api/orders";
+import { ordersApi, type ReceiptResponse, type RemovedIngredient } from "@/api/orders";
 import { paths } from "@/app/paths";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
@@ -10,6 +10,15 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Spinner } from "@/components/ui/Spinner";
 import { errorMessage } from "@/lib/errors";
 import { formatDateTime, formatPrice } from "@/lib/format";
+
+function RemovedIngredientsNote({ ingredients }: { ingredients?: RemovedIngredient[] }) {
+    if (!ingredients || ingredients.length === 0) return null;
+    return (
+        <p className="mt-0.5 text-xs text-rose-700">
+            Without: {ingredients.map((ing) => ing.name).join(", ")}
+        </p>
+    );
+}
 
 /** CUSTOMER: every receipt issued for the signed-in customer's paid orders (newest first). */
 export function CustomerReceiptsPage() {
@@ -89,11 +98,11 @@ export function CustomerReceiptsPage() {
                 </EmptyState>
             ) : (
                 <div className="grid gap-4 md:grid-cols-2">
-                    {receipts.map((rcp) => {
+                    {receipts.map((rcp, rcpIdx) => {
                         const paidAt = rcp.paymentDateTime ?? rcp.issuedAt;
                         return (
                             <div
-                                key={rcp.receiptId}
+                                key={rcp.receiptId ?? rcp.orderId ?? rcpIdx}
                                 className="flex flex-col justify-between rounded-2xl border border-(--line) bg-white p-5 shadow-xs"
                             >
                                 <div>
@@ -170,8 +179,8 @@ export function CustomerReceiptsPage() {
                             <div className="rounded-xl border border-(--line)">
                                 {selectedReceipt.items.map((item, idx) => (
                                     <div
-                                        key={idx}
-                                        className={`flex items-center justify-between px-3 py-2 ${
+                                        key={item.itemId ?? idx}
+                                        className={`flex items-start justify-between px-3 py-2 ${
                                             idx > 0 ? "border-t border-(--line)" : ""
                                         }`}
                                     >
@@ -180,8 +189,11 @@ export function CustomerReceiptsPage() {
                                             <p className="text-xs text-muted">
                                                 {item.quantity} × {formatPrice(item.unitPrice)}
                                             </p>
+                                            <RemovedIngredientsNote ingredients={item.removedIngredients} />
                                         </div>
-                                        <span className="font-semibold text-ink">{formatPrice(item.subtotal)}</span>
+                                        <span className="font-semibold text-ink">
+                                            {formatPrice(item.subtotal)}
+                                        </span>
                                     </div>
                                 ))}
                             </div>
@@ -189,7 +201,9 @@ export function CustomerReceiptsPage() {
 
                         <div className="flex items-center justify-between border-t border-(--line) pt-3 text-base">
                             <span className="font-semibold text-ink">Total Paid</span>
-                            <strong className="font-bold text-ink">{formatPrice(selectedReceipt.totalAmount)}</strong>
+                            <strong className="font-bold text-ink">
+                                {formatPrice(selectedReceipt.totalAmount)}
+                            </strong>
                         </div>
 
                         <div className="flex justify-end pt-2">
