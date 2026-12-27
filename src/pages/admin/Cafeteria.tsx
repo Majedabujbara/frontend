@@ -16,6 +16,7 @@ import { ResourceFormDialog } from "@/components/layout/ResourceFormDialog";
 import { ResourcePage } from "@/components/layout/ResourcePage";
 import type { Column, FormField, RowAction } from "@/components/layout/resource";
 import { formatDate } from "@/lib/format";
+import { errorMessage } from "@/lib/errors";
 import { useAsync } from "@/lib/useAsync";
 
 type CafeteriaOpenStatus = "OPEN" | "CLOSED";
@@ -93,6 +94,8 @@ export function CafeteriaPage() {
     const toast = useToast();
     const [dialog, setDialog] = useState<DialogState | null>(null);
     const [customerSearch, setCustomerSearch] = useState("");
+    const [pauseBusy, setPauseBusy] = useState(false);
+    const [pauseConfirmOpen, setPauseConfirmOpen] = useState(false);
 
     useEffect(() => {
         try {
@@ -127,6 +130,34 @@ export function CafeteriaPage() {
         toast.success(message);
         setDialog(null);
         list.reload();
+    }
+
+    async function togglePause() {
+        if (dialog?.kind !== "edit") return;
+        const target = dialog.cafeteria;
+        const resume = target.pausedAt != null;
+        setPauseBusy(true);
+        try {
+            const updated = resume
+                ? await cafeteriasApi.resume(target.cafeteriaId)
+                : await cafeteriasApi.pause(target.cafeteriaId);
+            historyStore.recordAdminAction({
+                actorName: user.fullName,
+                actorEmail: user.email,
+                action: "UPDATE",
+                entity: "CAFETERIA",
+                targetLabel: updated.name,
+                status: "AVAILABLE",
+                details: `${resume ? "Resumed" : "Paused"} cafeteria "${updated.name}".`,
+            });
+            setPauseConfirmOpen(false);
+            done(`${resume ? "Resumed" : "Paused"} ${updated.name}.`);
+        } catch (err) {
+            setPauseConfirmOpen(false);
+            toast.error(errorMessage(err));
+        } finally {
+            setPauseBusy(false);
+        }
     }
 
     if (isCustomer) {
@@ -168,7 +199,8 @@ export function CafeteriaPage() {
                             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                                 {filteredCafeterias.map((caf) => {
                                     const openStatus = getCafeteriaOpenStatus(caf);
-                                    const isOpen = openStatus === "OPEN";
+                                    const isPaused = caf.pausedAt != null;
+                                    const isOpen = openStatus === "OPEN" && !isPaused;
                                     const menuUrl = getCustomerMenuPath(caf.cafeteriaId);
 
                                     return (
@@ -204,7 +236,7 @@ export function CafeteriaPage() {
                                                                 : "border-rose-300 bg-rose-100 text-rose-800"
                                                         }`}
                                                     >
-                                                        {isOpen ? "Open" : "Closed"}
+                                                        {isPaused ? "Paused" : isOpen ? "Open" : "Closed"}
                                                     </span>
                                                 </div>
                                                 <p className="mt-2 text-sm text-muted">Phone: {caf.phone}</p>
@@ -248,6 +280,19 @@ export function CafeteriaPage() {
         { header: "Name", cell: (c: Cafeteria) => c.name, className: "font-medium" },
         { header: "Phone", cell: (c: Cafeteria) => c.phone },
         { header: "Created", cell: (c: Cafeteria) => formatDate(c.createdAt), className: "text-muted" },
+        {
+            header: "Status",
+            cell: (c: Cafeteria) =>
+                c.pausedAt != null ? (
+                    <span className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                        Paused
+                    </span>
+                ) : getCafeteriaOpenStatus(c) === "OPEN" ? (
+                    "Open"
+                ) : (
+                    "Closed"
+                ),
+        },
     ];
 
     const rowActions: RowAction<Cafeteria>[] | undefined = isAdmin
@@ -313,7 +358,7 @@ export function CafeteriaPage() {
                 {isAdmin && dialog?.kind === "view" && (
                     <CafeteriaDetailsDialog
                         cafeteria={dialog.cafeteria}
-                        statusLabel={getCafeteriaOpenStatus(dialog.cafeteria) === "OPEN" ? "Open" : "Closed"}
+                        statusLabel={dialog.cafeteria.pausedAt != null ? "Paused" : getCafeteriaOpenStatus(dialog.cafeteria) === "OPEN" ? "Open" : "Closed"}
                         onClose={() => setDialog(null)}
                         onEdit={() => setDialog({ kind: "edit", cafeteria: dialog.cafeteria })}
                     />
@@ -348,8 +393,34 @@ export function CafeteriaPage() {
                             return updated;
                         }}
                         onSaved={(c: Cafeteria) => done(`Saved ${c.name}.`)}
+                        footerExtra={
+                            dialog.cafeteria.pausedAt != null ? (
+                                <Button type="button" variant="secondary" onClick={() => void togglePause()} disabled={pauseBusy}>
+                                    {pauseBusy ? "Resuming…" : "Resume cafeteria"}
+                                </Button>
+                            ) : (
+                                <Button type="button" variant="danger" onClick={() => setPauseConfirmOpen(true)} disabled={pauseBusy}>
+                                    {pauseBusy ? "Pausing…" : "Pause cafeteria"}
+                                </Button>
+                            )
+                        }
                         onClose={() => setDialog(null)}
                     />
+                )}
+
+                {isAdmin && dialog?.kind === "edit" && pauseConfirmOpen && (
+                    <ConfirmDialog
+                        title="Pause this cafeteria?"
+                        confirmLabel="Pause cafeteria"
+                        confirmVariant="danger"
+                        onConfirm={togglePause}
+                        onClose={() => setPauseConfirmOpen(false)}
+                    >
+                        <p>
+                            Customers will still see <strong>{dialog.cafeteria.name}</strong> marked as paused, but it
+                            will not accept new orders. Existing orders are unaffected.
+                        </p>
+                    </ConfirmDialog>
                 )}
 
                 {isAdmin && dialog?.kind === "delete" && (

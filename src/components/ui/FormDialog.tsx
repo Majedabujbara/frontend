@@ -22,6 +22,7 @@ export function FormDialog({
                              submitDisabled = false,
                              noValidate = false,
                              fieldNames,
+                              footerExtra,
                              children,
                            }: {
   title: string;
@@ -33,6 +34,7 @@ export function FormDialog({
   submitDisabled?: boolean;
   noValidate?: boolean;
   fieldNames?: readonly string[];
+  footerExtra?: ReactNode;
   children: ReactNode;
 }) {
   const formId = useId();
@@ -53,6 +55,7 @@ export function FormDialog({
           dismissible={!pending}
           footer={
             <>
+              {footerExtra}
               <Button variant="secondary" onClick={onClose} disabled={pending}>
                 Cancel
               </Button>
