@@ -221,6 +221,14 @@ export function CafeteriaMenuPage() {
 
     function addToCart(item: EnrichedMenuItem, id: number, quantity = 1) {
         const maxQty = typeof item.quantity === "number" ? item.quantity : undefined;
+        const currentRemovals = removedIngredientsByItem[id] ?? [];
+        // Compute removed ingredient names from the menu item's ingredients
+        const menuItem = displayedMenuItems.find(
+            (m, idx) => (m.itemId ?? m.id ?? idx) === id,
+        );
+        const removedNames = menuItem?.ingredients
+            ?.filter((ing, i) => isIngredientRemovable(ing) && currentRemovals.includes(getIngredientId(ing, i)))
+            .map((ing) => ing.name) ?? [];
         const added = cart.add(
             {
                 itemId: id,
@@ -228,6 +236,8 @@ export function CafeteriaMenuPage() {
                 price: item.price,
                 imageUrl: item.imageUrl ?? null,
                 maxQuantity: maxQty,
+                removedIngredientIds: currentRemovals,
+                removedIngredientNames: removedNames,
             },
             quantity,
         );
@@ -316,11 +326,11 @@ export function CafeteriaMenuPage() {
             const created = await ordersApi.create({
                 cafeteriaId,
                 items: cart.items.map((line) => {
-                    const removed = removedIngredientsByItem[line.itemId] ?? [];
+                    const hasRemoved = line.removedIngredientIds != null && line.removedIngredientIds.length > 0;
                     return {
                         itemId: line.itemId,
                         quantity: line.quantity,
-                        ...(removed.length > 0 ? { removedIngredientIds: removed } : {}),
+                        ...(hasRemoved ? { removedIngredientIds: line.removedIngredientIds } : {}),
                     };
                 }),
             });
@@ -347,11 +357,11 @@ export function CafeteriaMenuPage() {
 
     const removedSummary = cart.items
         .map((line) => {
-            const removedIds = removedIngredientsByItem[line.itemId] ?? [];
-            if (removedIds.length === 0) return null;
+            const hasRemoved = line.removedIngredientIds != null && line.removedIngredientIds.length > 0;
+            if (!hasRemoved) return null;
             const menuItem = displayedMenuItems.find((m, idx) => (m.itemId ?? m.id ?? idx) === line.itemId);
             const names = (menuItem?.ingredients ?? [])
-                .filter((ing, i) => isIngredientRemovable(ing) && removedIds.includes(getIngredientId(ing, i)))
+                .filter((ing, i) => isIngredientRemovable(ing) && line.removedIngredientIds!.includes(getIngredientId(ing, i)))
                 .map((ing) => ing.name);
             if (names.length === 0) return null;
             return { itemId: line.itemId, name: line.name, removed: names };

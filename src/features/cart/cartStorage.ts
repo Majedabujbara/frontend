@@ -12,6 +12,10 @@ export interface CartLine {
   quantity: number;
   /** Available stock when last seen on the menu; undefined means unknown. */
   maxQuantity?: number;
+  /** Ingredient IDs removed from this line item. */
+  removedIngredientIds?: number[];
+  /** Ingredient names removed from this line item. */
+  removedIngredientNames?: string[];
 }
 
 const PREFIX = "luqmatna.cart";

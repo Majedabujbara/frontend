@@ -12,6 +12,10 @@ export interface CartProduct {
   imageUrl?: string | null;
   /** Available stock; "+" stops here (the number is never shown to customers). */
   maxQuantity?: number;
+  /** Ingredient IDs removed from this product. */
+  removedIngredientIds?: number[];
+  /** Ingredient names removed from this product. */
+  removedIngredientNames?: string[];
 }
 
 type Update = (key: string, change: (lines: CartLine[]) => CartLine[]) => void;
@@ -64,10 +68,26 @@ export function useCart(cafeteriaId: number) {
       const target = clamp(inCart + quantity, product.maxQuantity);
       if (target <= inCart) return 0;
       update(key, (lines) => {
-        const line = { ...toLine(product), quantity: target };
-        return lines.some((l) => l.itemId === product.itemId)
-          ? lines.map((l) => (l.itemId === product.itemId ? line : l))
-          : [...lines, line];
+        // If an item with same itemId and same removedIngredientIds exists, update it;
+        // otherwise add as a new line.
+        const existingLineIndex = lines.findIndex(
+          (l) => l.itemId === product.itemId && areRemovedIngredientIdsEqual(l, product),
+        );
+        if (existingLineIndex >= 0) {
+          const existingLine = lines[existingLineIndex];
+          // TypeScript doesn't narrow after findIndex, so assert non-null
+          const newQuantity = clamp(
+            (existingLine as CartLine).quantity + quantity,
+            product.maxQuantity,
+          );
+          return lines.map((l, idx) =>
+            idx === existingLineIndex
+              ? { ...l, quantity: newQuantity }
+              : l
+          );
+        }
+        const line = { ...toLine(product), quantity };
+        return [...lines, line];
       });
       return target - inCart;
     },
@@ -81,7 +101,9 @@ export function useCart(cafeteriaId: number) {
         quantity <= 0
           ? lines.filter((line) => line.itemId !== itemId)
           : lines.map((line) =>
-              line.itemId === itemId ? { ...line, quantity: clamp(quantity, line.maxQuantity) } : line,
+              line.itemId === itemId
+                ? { ...line, quantity: clamp(quantity, line.maxQuantity ?? 0) }
+                : line,
             ),
       ),
     [key, update],
@@ -90,17 +112,16 @@ export function useCart(cafeteriaId: number) {
   const remove = useCallback((itemId: number) => setQty(itemId, 0), [setQty]);
   const clear = useCallback(() => update(key, () => []), [key, update]);
 
-  /**
-   * Brings a stored cart up to date with a freshly loaded menu: drops items that
+  /** Brings a stored cart up to date with a freshly loaded menu: drops items that
    * are gone or unavailable, refreshes name/price/image, and clamps to the stock.
    */
   const reconcile = useCallback(
     (menu: readonly (CartProduct & { available: boolean })[]) =>
       update(key, (lines) =>
         lines.flatMap((line) => {
-          const product = menu.find((p) => p.itemId === line.itemId);
+          const product = menu.find((p) => p.itemId === line.itemId && areRemovedIngredientIdsEqual(line, p));
           if (!product || !product.available) return [];
-          return [{ ...toLine(product), quantity: clamp(line.quantity, product.maxQuantity) }];
+          return [{ ...toLine(product), quantity: clamp(line.quantity, product.maxQuantity ?? 0) }];
         }),
       ),
     [key, update],
@@ -114,6 +135,19 @@ export function useCart(cafeteriaId: number) {
 
 export type Cart = ReturnType<typeof useCart>;
 
+function areRemovedIngredientIdsEqual(
+  a: CartLine,
+  b:
+    | CartLine
+    | CartProduct,
+): boolean {
+  const bIds = ("removedIngredientIds" in b ? b.removedIngredientIds : (b as CartLine).removedIngredientIds) ?? [];
+  const aIds = a.removedIngredientIds ?? [];
+  return (
+    aIds.length === bIds.length && aIds.every((id, i) => id === bIds[i])
+  );
+}
+
 function toLine(product: CartProduct): Omit<CartLine, "quantity"> {
   return {
     itemId: product.itemId,
@@ -121,6 +155,8 @@ function toLine(product: CartProduct): Omit<CartLine, "quantity"> {
     price: product.price,
     imageUrl: product.imageUrl ?? null,
     maxQuantity: product.maxQuantity,
+    removedIngredientIds: product.removedIngredientIds ?? undefined,
+    removedIngredientNames: product.removedIngredientNames ?? undefined,
   };
 }
 
