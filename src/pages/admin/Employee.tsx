@@ -177,7 +177,7 @@ export function EmployeePage() {
 
     const editFields: FormField<EmployeeEditForm>[] = [
         { name: "fullName", ...nameField },
-        { name: "email", ...emailField },
+        { name: "email", ...emailField, disabled: true, hint: "Email cannot be changed after creation." },
         { name: "phone", ...phoneField },
         { name: "cafeteriaId", ...cafeteriaField },
     ];

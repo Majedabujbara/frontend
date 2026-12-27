@@ -9,13 +9,17 @@ export function CartItemRow({
   onQuantityChange,
   onRemove,
   disabled = false,
+  min = 1,
 }: {
   line: CartLine;
   onQuantityChange: (quantity: number) => void;
   onRemove: () => void;
   disabled?: boolean;
+  min?: number;
 }) {
   const atStockLimit = line.maxQuantity != null && line.quantity >= line.maxQuantity;
+  const removedNames = line.removedIngredientNames;
+  const hasRemovedIngredients = removedNames != null && removedNames.length > 0;
 
   return (
     <li className="flex gap-3 py-4">
@@ -24,6 +28,11 @@ export function CartItemRow({
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="truncate font-semibold">{line.name}</p>
+            {hasRemovedIngredients && (
+              <p className="text-xs text-muted">
+                Without: {removedNames.join(", ")}
+              </p>
+            )}
             <p className="text-xs text-muted">{formatPrice(line.price)} each</p>
           </div>
           <span className="font-semibold tabular-nums">{formatPrice(line.price * line.quantity)}</span>
@@ -32,6 +41,7 @@ export function CartItemRow({
           <QuantityStepper
             value={line.quantity}
             onChange={onQuantityChange}
+            min={min}
             max={line.maxQuantity}
             label={`${line.name} quantity`}
             disabled={disabled}

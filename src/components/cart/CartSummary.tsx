@@ -24,7 +24,13 @@ export function CartSummary({
       () =>
         ordersApi.create({
           cafeteriaId,
-          items: items.map((line) => ({ itemId: line.itemId, quantity: line.quantity })),
+          items: items.map((line) => ({
+            itemId: line.itemId,
+            quantity: line.quantity,
+            ...(line.removedIngredientIds != null && line.removedIngredientIds.length > 0
+              ? { removedIngredientIds: line.removedIngredientIds }
+              : {}),
+          })),
         }),
       [cafeteriaId, items],
     ),

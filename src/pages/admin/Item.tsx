@@ -55,15 +55,12 @@ const RECIPE_UNITS: Record<IngredientBaseUnit, RecipeUnit[]> = {
 };
 const BASE_UNITS: IngredientBaseUnit[] = ["KG", "L", "PCS"];
 
-<<<<<<< HEAD
 /*
  * Rules mirror backend item/dto/CreateItemRequest.kt and UpdateItemRequest.kt:
  *   name  — @NotBlank, @Size(min = 2, max = 120); letters only is a frontend rule.
  *   price — @NotNull, @DecimalMin(0.01), @DecimalMax(999.99), @Digits(integer = 3, fraction = 2).
  *   imageUrl, description — optional, @Size(max = 500); blank is stored as null.
  */
-=======
->>>>>>> origin/master
 const fields: FormField<ItemFormValues>[] = [
     {
         name: "name",
@@ -71,7 +68,7 @@ const fields: FormField<ItemFormValues>[] = [
         required: true,
         minLength: 2,
         maxLength: 120,
-        pattern: "[A-Za-z\\u0600-\u06FF]{2,}(?: [A-Za-z\\u0600-\u06FF]+)*",
+        pattern: "[A-Za-z\\u0600-\\u06FF]{2,}(?: [A-Za-z\\u0600-\\u06FF]+)*",
         title: "Name must contain letters only (no numbers or symbols), with a single space between words.",
         hint: "Letters only, e.g. Chicken Burger.",
     },
@@ -393,8 +390,8 @@ export function ItemPage() {
         {
             header: "Image",
             cell: (i: Item) => {
-                if (i.imageUrl) return <img src={i.imageUrl} alt={i.name} className="size-12 rounded-lg" />;
-                return <div className="size-12 rounded-lg" />;
+                if (i.imageUrl) return <img src={i.imageUrl} alt={i.name} className="size-12 rounded-lg object-cover" />;
+                return <div className="size-12 rounded-lg bg-field" />;
             },
             className: "w-20",
         },
@@ -410,84 +407,6 @@ export function ItemPage() {
     ];
 
     return (
-<<<<<<< HEAD
-        <ResourcePage
-            title="Items"
-            description="Master catalog of cafeteria menu items."
-            primaryAction={{ label: "New item", onClick: () => setDialog({ kind: "create" }) }}
-            list={list}
-            onRetry={list.reload}
-            table={{
-                columns,
-                rowId: (i: Item) => i.itemId,
-                searchFields: (i: Item) => [i.name],
-                searchPlaceholder: "Search by name",
-                empty: { title: "No items yet", hint: "Create menu items to build cafeteria menus." },
-                rowActions: [
-                    { label: "View", onClick: (i: Item) => setDialog({ kind: "view", item: i }) },
-                    { label: "Edit", onClick: (i: Item) => setDialog({ kind: "edit", item: i }) },
-                    { label: "Delete", tone: "danger", onClick: (i: Item) => setDialog({ kind: "delete", item: i }) },
-                ],
-            }}
-        >
-            {dialog?.kind === "view" && (
-                <Dialog
-                    title="Item details"
-                    onClose={() => setDialog(null)}
-                    footer={
-                        <>
-                            <Button type="button" variant="secondary" onClick={() => setDialog(null)}>
-                                Close
-                            </Button>
-                            <div className="flex gap-2">
-                                <span onClick={() => setDialog({ kind: "edit", item: dialog.item })} className="cursor-pointer text-blue-600 hover:text-blue-800">
-                                    Edit
-                                </span>
-                            </div>
-                        </>
-                    }
-                >
-                    <img
-                        src={dialog.item.imageUrl || ""}
-                        alt={dialog.item.name}
-                        className="mb-4 aspect-video w-full rounded-xl"
-                    />
-                    <dl className="space-y-3 text-sm">
-                        {[
-                            ["ID", `#${dialog.item.itemId}`],
-                            ["Name", dialog.item.name],
-                            ["Price", formatPrice(dialog.item.price)],
-                            ["Status", dialog.item.active ? "Available" : "Not available"],
-                            ["Description", dialog.item.description || "—"],
-                        ].map(([label, value]) => (
-                            <div key={label} className="flex justify-between gap-4 border-b border-(--line) pb-2 last:border-b-0">
-                                <dt className="text-muted">{label}</dt>
-                                <dd className="text-right font-medium text-ink">{value}</dd>
-                            </div>
-                        ))}
-                    </dl>
-                </Dialog>
-            )}
-
-            {dialog?.kind === "create" && (
-                <ResourceFormDialog
-                    title="New item"
-                    submitLabel="Create item"
-                    fields={fields}
-                    initialValues={{ name: "", price: "", imageUrl: "", description: "" }}
-                    onSubmit={async (values: ItemFormValues) => {
-                        const created = await itemsApi.create(toRequest(values));
-                        if (user.role === "ADMIN") {
-                            historyStore.recordAdminAction({
-                                actorName: user.fullName,
-                                actorEmail: user.email,
-                                action: "CREATE",
-                                entity: "ITEM",
-                                targetLabel: created.name,
-                                status: "AVAILABLE",
-                                details: `Created item "${created.name}" (${formatPrice(created.price)}).`,
-                            });
-=======
         <div className="space-y-8">
             <ResourcePage
                 title="Items"
@@ -525,41 +444,32 @@ export function ItemPage() {
                                     Edit
                                 </Button>
                             </>
->>>>>>> origin/master
                         }
                     >
+                        {dialog.item.imageUrl && (
+                            <img
+                                src={dialog.item.imageUrl}
+                                alt={dialog.item.name}
+                                className="mb-4 aspect-video w-full rounded-xl object-cover"
+                            />
+                        )}
                         <dl className="space-y-3 text-sm">
                             {[
                                 ["ID", `#${dialog.item.itemId}`],
                                 ["Name", dialog.item.name],
                                 ["Price", formatPrice(dialog.item.price)],
                                 ["Status", dialog.item.active ? "Available" : "Not available"],
+                                ["Description", dialog.item.description || "—"],
                             ].map(([label, value]) => (
                                 <div key={label} className="flex justify-between gap-4 border-b border-(--line) pb-2 last:border-b-0">
                                     <dt className="text-muted">{label}</dt>
-                                    <dd className="font-medium text-ink">{value}</dd>
+                                    <dd className="text-right font-medium text-ink">{value}</dd>
                                 </div>
                             ))}
                         </dl>
                     </Dialog>
                 )}
 
-<<<<<<< HEAD
-            {dialog?.kind === "edit" && (
-                <ResourceFormDialog
-                    title="Edit item"
-                    submitLabel="Save changes"
-                    fields={fields}
-                    initialValues={{
-                        name: dialog.item.name,
-                        price: String(dialog.item.price),
-                        imageUrl: dialog.item.imageUrl ?? "",
-                        description: dialog.item.description ?? "",
-                    }}
-                    onSubmit={async (values: ItemFormValues) => {
-                        const updated = await itemsApi.update(dialog.item.itemId, toRequest(values));
-                        if (user.role === "ADMIN") {
-=======
                 {dialog?.kind === "recipe" && (
                     <Dialog
                         title={`Recipe — ${dialog.item.name}`}
@@ -692,10 +602,9 @@ export function ItemPage() {
                         title="New item"
                         submitLabel="Create item"
                         fields={fields}
-                        initialValues={{ name: "", price: "" }}
+                        initialValues={{ name: "", price: "", imageUrl: "", description: "" }}
                         onSubmit={async (values: ItemFormValues) => {
-                            const numericPrice = Number(values.price);
-                            const created = await itemsApi.create({ name: values.name.trim(), price: numericPrice });
+                            const created = await itemsApi.create(toRequest(values));
                             if (user.role === "ADMIN") {
                                 historyStore.recordAdminAction({
                                     actorName: user.fullName,
@@ -719,13 +628,14 @@ export function ItemPage() {
                         title="Edit item"
                         submitLabel="Save changes"
                         fields={fields}
-                        initialValues={{ name: dialog.item.name, price: String(dialog.item.price) }}
+                        initialValues={{
+                            name: dialog.item.name,
+                            price: String(dialog.item.price),
+                            imageUrl: dialog.item.imageUrl ?? "",
+                            description: dialog.item.description ?? "",
+                        }}
                         onSubmit={async (values: ItemFormValues) => {
-                            const numericPrice = Number(values.price);
-                            const updated = await itemsApi.update(dialog.item.itemId, {
-                                name: values.name.trim(),
-                                price: numericPrice,
-                            });
+                            const updated = await itemsApi.update(dialog.item.itemId, toRequest(values));
                             if (user.role === "ADMIN") {
                                 historyStore.recordAdminAction({
                                     actorName: user.fullName,
@@ -949,7 +859,6 @@ export function ItemPage() {
                         onClose={() => setEditIngredient(null)}
                         onSaved={async (updated, quantityAdded) => {
                             setEditIngredient(null);
->>>>>>> origin/master
                             historyStore.recordAdminAction({
                                 actorName: user.fullName,
                                 actorEmail: user.email,
@@ -972,34 +881,6 @@ export function ItemPage() {
     );
 }
 
-<<<<<<< HEAD
-            {dialog?.kind === "delete" && (
-                <ConfirmDialog
-                    title="Delete item"
-                    confirmLabel="Delete item"
-                    onClose={() => setDialog(null)}
-                    onConfirm={async () => {
-                        await itemsApi.remove(dialog.item.itemId);
-                        if (user.role === "ADMIN") {
-                            historyStore.markAdminTargetUnavailable(dialog.item.name, "ITEM");
-                            historyStore.recordAdminAction({
-                                actorName: user.fullName,
-                                actorEmail: user.email,
-                                action: "DELETE",
-                                entity: "ITEM",
-                                targetLabel: dialog.item.name,
-                                status: "NOT_AVAILABLE",
-                                details: `Deleted item "${dialog.item.name}" (#${dialog.item.itemId}).`,
-                            });
-                        }
-                        done(`Deleted ${dialog.item.name}.`);
-                    }}
-                >
-                    <p>Delete <strong>{dialog.item.name}</strong>? It will be removed from menus.</p>
-                </ConfirmDialog>
-            )}
-        </ResourcePage>
-=======
 interface IngredientEditValues {
     name: string;
     baseUnit: string;
@@ -1047,10 +928,10 @@ const INGREDIENT_EDIT_FIELDS: readonly FormField<IngredientEditValues>[] = [
 ];
 
 function IngredientEditDialog({
-    ingredient,
-    onClose,
-    onSaved,
-}: {
+                                  ingredient,
+                                  onClose,
+                                  onSaved,
+                              }: {
     ingredient: Ingredient;
     onClose: () => void;
     onSaved: (updated: Ingredient, quantityAdded: number) => void;
@@ -1084,6 +965,5 @@ function IngredientEditDialog({
             onSaved={(result) => onSaved(result.updated, result.quantityToAdd)}
             onClose={onClose}
         />
->>>>>>> origin/master
     );
 }
