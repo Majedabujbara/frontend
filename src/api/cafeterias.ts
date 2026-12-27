@@ -6,6 +6,7 @@ export interface Cafeteria {
   phone: string;
   createdAt: string;
   deletedAt: string | null;
+  pausedAt?: string | null;
 }
 
 export interface CafeteriaEmployee {
@@ -21,6 +22,7 @@ export interface CafeteriaDetail {
   name: string;
   phone: string;
   createdAt: string;
+  pausedAt?: string | null;
   employees: CafeteriaEmployee[];
 }
 
@@ -113,6 +115,12 @@ export const cafeteriasApi = {
 
   update: (id: number, body: CafeteriaRequest) =>
       request<Cafeteria>(`/api/admin/cafeterias/${id}`, { method: "PUT", body }),
+
+  pause: (id: number) =>
+      request<Cafeteria>(`/api/admin/cafeterias/${id}/pause`, { method: "POST" }),
+
+  resume: (id: number) =>
+      request<Cafeteria>(`/api/admin/cafeterias/${id}/resume`, { method: "POST" }),
 
   remove: (id: number) =>
       request<void>(`/api/admin/cafeterias/${id}`, { method: "DELETE" }),

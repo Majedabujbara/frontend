@@ -27,7 +27,7 @@ export function ResourceFormDialog<V extends Record<string, string>, R>({
                                                                           onSaved,
                                                                           onClose,
                                                                           notice,
-                                                                          submitDisabled = false,
+                                                                          submitDisabled = false, footerExtra,
                                                                         }: {
   title: string;
   submitLabel: string;
@@ -38,6 +38,7 @@ export function ResourceFormDialog<V extends Record<string, string>, R>({
   onClose: () => void;
   notice?: ReactNode;
   submitDisabled?: boolean;
+  footerExtra?: ReactNode;
 }) {
   const { values, bind } = useFormValues(initialValues);
   /** Values at the last submit attempt; null until the user first submits. */
@@ -67,7 +68,7 @@ export function ResourceFormDialog<V extends Record<string, string>, R>({
               submitLabel={submitLabel}
               pending={save.pending}
               error={save.error}
-              submitDisabled={submitDisabled}
+              submitDisabled={submitDisabled} footerExtra={footerExtra}
               onClose={onClose}
               noValidate
               fieldNames={fields.map((f) => f.name)}

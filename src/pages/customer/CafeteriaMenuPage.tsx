@@ -96,6 +96,7 @@ export function CafeteriaMenuPage() {
     const [removedIngredientsByItem, setRemovedIngredientsByItem] = useState<Record<number, number[]>>({});
     const [pendingCardRemove, setPendingCardRemove] = useState<{ itemId: number; removedIngredientIds: number[]; lineName: string } | null>(null);
     const [submittingOrder, setSubmittingOrder] = useState(false);
+    const isPaused = cafeteria?.pausedAt != null;
     const [orderError, setOrderError] = useState<string | null>(null);
 
     useEffect(() => {
@@ -327,6 +328,7 @@ export function CafeteriaMenuPage() {
 
     async function handleQuickOrderWithRemovals() {
         if (cafeteriaId == null || cart.items.length === 0) return;
+        if (isPaused) { toast.error("This cafeteria is currently paused and is not accepting new orders."); return; }
         setSubmittingOrder(true);
         setOrderError(null);
         try {
@@ -400,6 +402,10 @@ export function CafeteriaMenuPage() {
                     </div>
                 }
             />
+
+            {isCustomer && isPaused && (
+                <Alert>This cafeteria is currently paused and is not accepting new orders.</Alert>
+            )}
 
             {loading ? (
                 <div className="rounded-2xl border border-line bg-field p-6 text-sm text-muted">
@@ -626,7 +632,7 @@ export function CafeteriaMenuPage() {
                                                 </div>
                                             </div>
 
-                                            {isCustomer && isAvailable && (
+                                            {isCustomer && isAvailable && !isPaused && (
                                                 <div className="px-4 pb-4 pt-2">
                                                     {qtyInCart === 0 ? (
                                                         <Button
@@ -763,7 +769,7 @@ export function CafeteriaMenuPage() {
                             <Button type="button" variant="secondary" onClick={() => setPreviewItem(null)}>
                                 Close
                             </Button>
-                            {isCustomer && previewItem.isAvailable && (
+                            {isCustomer && previewItem.isAvailable && !isPaused && (
                                 <Button
                                     type="button"
                                     onClick={() => {
