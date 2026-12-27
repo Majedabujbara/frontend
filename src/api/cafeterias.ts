@@ -46,6 +46,8 @@ export interface CafeteriaMenuItem {
   available: boolean;
   isAvailable?: boolean;
   ingredients?: MenuIngredient[];
+  imageUrl?: string | null;
+  description?: string | null;
 }
 
 export interface CustomerMenuResponse {

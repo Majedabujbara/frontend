@@ -5,6 +5,7 @@ import {
     type InputHTMLAttributes,
     type ReactNode,
     type SelectHTMLAttributes,
+    type TextareaHTMLAttributes,
 } from "react";
 
 const controlClass =
@@ -140,6 +141,29 @@ export function TextField({
                     </button>
                 )}
             </div>
+        </FieldFrame>
+    );
+}
+
+export function TextAreaField({
+                                  label,
+                                  hint,
+                                  error,
+                                  className,
+                                  rows = 3,
+                                  ...textareaProps
+                              }: Omit<FieldFrameProps, "data-price"> & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+    const id = useId();
+    return (
+        <FieldFrame id={id} label={label} hint={hint} error={error} className={className}>
+            <textarea
+                id={id}
+                rows={rows}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error || hint ? `${id}-msg` : undefined}
+                className={`${controlClass} resize-y`}
+                {...textareaProps}
+            />
         </FieldFrame>
     );
 }

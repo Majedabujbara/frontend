@@ -27,6 +27,11 @@ export interface Item {
   price: number;
   /** Always true: inactive items are never returned. */
   active: boolean;
+  /** Short menu description (max 500 chars). */
+  description?: string | null;
+  /** Absolute image URL (max 500 chars), or null when the item has no picture. */
+  imageUrl?: string | null;
+  /** Recipe ingredients (for FE #27/#29 customization). */
   ingredients?: RecipeIngredientResponse[];
 }
 
@@ -36,6 +41,10 @@ export interface ItemRequest {
   name: string;
   /** ≥ 0.01, at most 8 integer digits and 2 decimals. */
   price: number;
+  /** Optional, ≤ 500 characters; blank is stored as null. */
+  imageUrl?: string | null;
+  /** Optional, ≤ 500 characters; blank is stored as null. */
+  description?: string | null;
 }
 
 export const itemsApi = {

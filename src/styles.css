@@ -19,6 +19,8 @@
   --radius-card: 16px;
   --radius-pill: 999px;
   --shadow-soft: 0 6px 20px rgba(176,125,79,0.14);
+<<<<<<< HEAD
+=======
 
   /* Legacy variable names keep pointing at the tokens above. */
   --bg: var(--background);
@@ -31,7 +33,21 @@
   --field: var(--surface);
   --sand: var(--surface-subtle);
   --highlight: var(--surface-subtle);
+>>>>>>> origin/master
 
+/* Legacy variable names keep pointing at the tokens above. */
+  --bg: var(--background);
+  --sidebar: var(--secondary);
+  --sidebar-active: var(--accent);
+  --sidebar-text: #E7DEC9;
+  --ink: var(--text);
+  --muted: var(--text-muted);
+  --line: var(--border);
+  --field: var(--surface);
+  --sand: var(--surface-subtle);
+  --highlight: var(--surface-subtle);
+
+/* Badge colors */
   --badge-success-bg: #dcfce7;
   --badge-success-text: var(--success);
   --badge-warn-bg: #fef3c7;
@@ -52,8 +68,16 @@
   --color-brand: var(--accent);
   --color-brand-dark: var(--primary-hover);
   --color-danger: var(--danger);
+  --color-highlight: var(--highlight);
+  --color-success-bg: var(--badge-success-bg);
+  --color-success-text: var(--badge-success-text);
+  --color-warn-bg: var(--badge-warn-bg);
+  --color-warn-text: var(--badge-warn-text);
+  --color-danger-bg: var(--badge-danger-bg);
+  --color-danger-text: var(--badge-danger-text);
 }
 
+/* Base styles */
 @keyframes pageSwapIn {
   0% {
     opacity: 0;
@@ -126,14 +150,18 @@
   /* تثبيت مظهر وحركة زر Sign out داخل السايدبار بدون تحوله لصندوق أبيض */
   aside button {
     background-color: rgba(255, 255, 255, 0.08) !important;
+<<<<<<< HEAD
+    border-color: rgba(245, 233, 220, 0.22) !important;
+=======
     border-color: rgba(255, 255, 255, 0.22) !important;
+>>>>>>> origin/master
     color: #ffffff !important;
     transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease !important;
   }
 
   aside button:hover:not(:disabled) {
     background-color: rgba(255, 255, 255, 0.18) !important;
-    border-color: rgba(224, 242, 254, 0.4) !important;
+    border-color: var(--border) !important;
     color: #ffffff !important;
   }
 

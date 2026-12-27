@@ -2,6 +2,7 @@ import { createBrowserRouter } from "react-router-dom";
 import { RequireAuth, RequireGuest, RequireRole, RoleHomeRedirect } from "@/auth/guards";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { AuthLayout } from "@/components/layout/AuthLayout";
+import { CartProvider } from "@/features/cart/CartContext";
 import { AdminHistoryPage } from "@/pages/admin/AdminHistoryPage";
 import { AdminOverviewPage } from "@/pages/admin/AdminOverviewPage";
 import { CafeteriaPage } from "@/pages/admin/Cafeteria";
@@ -40,7 +41,11 @@ export const router = createBrowserRouter([
     children: [
       { path: paths.root, element: <RoleHomeRedirect /> },
       {
-        element: <AppLayout />,
+        element: (
+          <CartProvider>
+            <AppLayout />
+          </CartProvider>
+        ),
         children: [
           // Every signed-in role
           { path: paths.profile, element: <ProfilePage /> },

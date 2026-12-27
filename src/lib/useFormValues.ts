@@ -1,6 +1,6 @@
 import { useState, type ChangeEvent } from "react";
 
-type FieldElement = HTMLInputElement | HTMLSelectElement;
+type FieldElement = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
 /** Controlled form values with a change-handler factory: `<input {...bind("name")} />`. */
 export function useFormValues<T extends Record<string, string>>(initial: T) {
