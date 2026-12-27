@@ -15,6 +15,7 @@ import { paths } from "@/app/paths";
 import { useCurrentUser } from "@/auth/AuthContext";
 import { CartButton } from "@/components/cart/CartButton";
 import { CartDrawer } from "@/components/cart/CartDrawer";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
@@ -93,6 +94,7 @@ export function CafeteriaMenuPage() {
 
     // Customer removed optional ingredient IDs per itemId
     const [removedIngredientsByItem, setRemovedIngredientsByItem] = useState<Record<number, number[]>>({});
+    const [pendingCardRemove, setPendingCardRemove] = useState<{ itemId: number; removedIngredientIds: number[]; lineName: string } | null>(null);
     const [submittingOrder, setSubmittingOrder] = useState(false);
     const [orderError, setOrderError] = useState<string | null>(null);
 
@@ -221,14 +223,16 @@ export function CafeteriaMenuPage() {
 
     function addToCart(item: EnrichedMenuItem, id: number, quantity = 1) {
         const maxQty = typeof item.quantity === "number" ? item.quantity : undefined;
-        const currentRemovals = removedIngredientsByItem[id] ?? [];
-        // Compute removed ingredient names from the menu item's ingredients
+        // Use the pending removals from the card's UI state for this exact itemId
+        const pendingRemovals = [...(removedIngredientsByItem[id] ?? [])].sort((a, b) => a - b);
+        // Compute removed ingredient names from the menu item's ingredients based on pending removals
         const menuItem = displayedMenuItems.find(
             (m, idx) => (m.itemId ?? m.id ?? idx) === id,
         );
         const removedNames = menuItem?.ingredients
-            ?.filter((ing, i) => isIngredientRemovable(ing) && currentRemovals.includes(getIngredientId(ing, i)))
+            ?.filter((ing, i) => isIngredientRemovable(ing) && pendingRemovals.includes(getIngredientId(ing, i)))
             .map((ing) => ing.name) ?? [];
+        // Add to cart with the pending removal set (creates/updates the exact-combo line)
         const added = cart.add(
             {
                 itemId: id,
@@ -236,7 +240,7 @@ export function CafeteriaMenuPage() {
                 price: item.price,
                 imageUrl: item.imageUrl ?? null,
                 maxQuantity: maxQty,
-                removedIngredientIds: currentRemovals,
+                removedIngredientIds: pendingRemovals,
                 removedIngredientNames: removedNames,
             },
             quantity,
@@ -308,12 +312,15 @@ export function CafeteriaMenuPage() {
     function toggleRemoveIngredient(itemId: number, ingredientId: number, removable: boolean) {
         if (!removable) return;
         setOrderError(null);
+        // ONLY toggle the local UI selection; DO NOT call cart.add() here.
         setRemovedIngredientsByItem((prev) => {
             const current = prev[itemId] ?? [];
             const exists = current.includes(ingredientId);
-            const nextList = exists
-                ? current.filter((id) => id !== ingredientId)
-                : [...current, ingredientId];
+            const nextList = (
+                exists
+                    ? current.filter((id) => id !== ingredientId)
+                    : [...current, ingredientId]
+            ).sort((a, b) => a - b);
             return { ...prev, [itemId]: nextList };
         });
     }
@@ -450,11 +457,14 @@ export function CafeteriaMenuPage() {
                                 {displayedMenuItems.map((item, index) => {
                                     const id = item.itemId ?? item.id ?? index;
                                     const isAvailable = resolveMenuAvailability(item, isCustomer);
-                                    const qtyInCart = cart.quantityOf(id);
+                                    // pending removals from the card's UI state (sorted, stable across reconcile)
+                                    const pendingRemovedIds = [...(removedIngredientsByItem[id] ?? [])].sort((a, b) => a - b);
+                                    // exact-combo quantity: count cart lines matching itemId + pendingRemovedIds
+                                    const qtyInCart = cart.quantityOf(id, pendingRemovedIds);
                                     const atStockLimit =
                                         typeof item.quantity === "number" && qtyInCart >= item.quantity;
                                     const ingredients = item.ingredients ?? [];
-                                    const removedForItem = removedIngredientsByItem[id] ?? [];
+
                                     const employeeRow =
                                         user.role === "EMPLOYEE"
                                             ? employeeStock.find((s) => s.itemId === id)
@@ -576,7 +586,7 @@ export function CafeteriaMenuPage() {
                                                                     const ingId = getIngredientId(ing, ingIdx);
                                                                     const removable = isIngredientRemovable(ing);
                                                                     const isRemoved =
-                                                                        removable && removedForItem.includes(ingId);
+                                                                        removable && pendingRemovedIds.includes(ingId);
 
                                                                     return (
                                                                         <button
@@ -633,7 +643,13 @@ export function CafeteriaMenuPage() {
                                                                 <Button
                                                                     type="button"
                                                                     variant="secondary"
-                                                                    onClick={() => cart.setQty(id, qtyInCart - 1)}
+                                                                    onClick={() => {
+                                                                        if (qtyInCart === 1) {
+                                                                            setPendingCardRemove({ itemId: id, removedIngredientIds: pendingRemovedIds, lineName: item.name });
+                                                                        } else {
+                                                                            cart.setQty(id, qtyInCart - 1, pendingRemovedIds);
+                                                                        }
+                                                                    }}
                                                                 >
                                                                     -
                                                                 </Button>
@@ -693,6 +709,24 @@ export function CafeteriaMenuPage() {
                         navigate(paths.customerOrders);
                     }}
                 />
+            )}
+
+            {pendingCardRemove && (
+                <ConfirmDialog
+                    title="Remove this item?"
+                    confirmLabel="Remove"
+                    confirmVariant="danger"
+                    onConfirm={async () => {
+                        cart.setQty(pendingCardRemove.itemId, 0, pendingCardRemove.removedIngredientIds);
+                        setPendingCardRemove(null);
+                    }}
+                    onClose={() => setPendingCardRemove(null)}
+                >
+                    <p>
+                        This is the last unit of <strong>{pendingCardRemove.lineName}</strong> in
+                        your order. Remove it from your cart?
+                    </p>
+                </ConfirmDialog>
             )}
 
             {isCustomer && removedSummary.length > 0 && (

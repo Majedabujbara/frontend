@@ -103,7 +103,7 @@ export function ResourceFormDialog<V extends Record<string, string>, R>({
                         error={errors[name]}
                     />
                 ) : (
-                    <TextField key={name} type={type} {...bind(name)} {...constraints} error={errors[name]} />
+                    <TextField key={name} type={type} {...bind(name)} {...constraints} error={errors[name]} disabled={constraints.disabled} />
                 ),
             )}
           </FormDialog>

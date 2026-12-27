@@ -59,6 +59,8 @@ export interface FormField<V> {
   pattern?: string;
   /** Message the browser shows when `pattern` does not match. */
   title?: string;
+  /** When true, the field is displayed but not editable (read-only). */
+  disabled?: boolean;
 }
 
 export interface DetailItem {

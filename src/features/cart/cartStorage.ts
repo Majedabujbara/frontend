@@ -3,6 +3,15 @@
  * reload keeps the cart and two customers on one browser never share one.
  */
 
+export function normalizeRemovedIngredientIds(ids: number[]): number[] {
+  return [...new Set(ids)].sort((a, b) => a - b);
+}
+
+export function cartLineKey(itemId: number, removedIngredientIds: number[]): string {
+  const ids = normalizeRemovedIngredientIds(removedIngredientIds);
+  return `${itemId}:${ids.length === 0 ? "" : ids.join(",")}`;
+}
+
 export interface CartLine {
   itemId: number;
   name: string;
@@ -24,12 +33,24 @@ export function cartKey(userId: number, cafeteriaId: number): string {
   return `${PREFIX}.${userId}.${cafeteriaId}`;
 }
 
+export function cartLineKeyOf(line: CartLine): string {
+  return cartLineKey(line.itemId, line.removedIngredientIds ?? []);
+}
+
 export function loadCart(key: string): CartLine[] {
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter(isCartLine) : [];
+    if (!Array.isArray(parsed)) return [];
+    // Normalize every stored line so legacy entries line up with new keys.
+    const normalized = parsed.map((line) => ({
+      ...line,
+      removedIngredientIds: normalizeRemovedIngredientIds(
+        line.removedIngredientIds ?? [],
+      ),
+    }));
+    return normalized.filter(isCartLine);
   } catch {
     return [];
   }
@@ -37,8 +58,10 @@ export function loadCart(key: string): CartLine[] {
 
 export function saveCart(key: string, lines: readonly CartLine[]): void {
   try {
-    if (lines.length === 0) localStorage.removeItem(key);
-    else localStorage.setItem(key, JSON.stringify(lines));
+    // Drop lines with qty <= 0 before persisting.
+    const valid = lines.filter((l) => l.quantity > 0);
+    if (valid.length === 0) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(valid));
   } catch {
     // Storage full or disabled: the cart still works for this page view.
   }

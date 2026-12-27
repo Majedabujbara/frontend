@@ -9,11 +9,13 @@ export function CartItemRow({
   onQuantityChange,
   onRemove,
   disabled = false,
+  min = 1,
 }: {
   line: CartLine;
   onQuantityChange: (quantity: number) => void;
   onRemove: () => void;
   disabled?: boolean;
+  min?: number;
 }) {
   const atStockLimit = line.maxQuantity != null && line.quantity >= line.maxQuantity;
   const removedNames = line.removedIngredientNames;
@@ -39,6 +41,7 @@ export function CartItemRow({
           <QuantityStepper
             value={line.quantity}
             onChange={onQuantityChange}
+            min={min}
             max={line.maxQuantity}
             label={`${line.name} quantity`}
             disabled={disabled}
