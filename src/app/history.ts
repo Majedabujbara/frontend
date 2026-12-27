@@ -1,4 +1,4 @@
-export type OrderStatus = "PENDING" | "PREPARING" | "READY" | "COMPLETED" | "CANCELLED";
+export type OrderStatus = "PENDING" | "ACCEPTED" | "COMPLETED" | "CANCELLED";
 
 export type RecordAvailability = "AVAILABLE" | "NOT_AVAILABLE";
 
@@ -8,7 +8,7 @@ export interface AdminHistoryEntry {
     actorName: string;
     actorEmail: string;
     action: "CREATE" | "UPDATE" | "ASSIGN" | "DELETE" | "LOGIN" | "PASSWORD";
-    entity: "CAFETERIA" | "EMPLOYEE" | "CUSTOMER" | "ITEM" | "AUTH";
+    entity: "CAFETERIA" | "EMPLOYEE" | "CUSTOMER" | "ITEM" | "INGREDIENT" | "AUTH";
     targetLabel: string;
     status: RecordAvailability;
     details: string;

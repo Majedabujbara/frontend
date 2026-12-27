@@ -5,6 +5,7 @@ export type OrderStatus = "PENDING" | "ACCEPTED" | "COMPLETED" | "CANCELLED";
 export interface OrderItemInput {
     itemId: number;
     quantity: number;
+    removedIngredientIds?: number[];
 }
 
 export interface CreateOrderRequest {
@@ -18,6 +19,8 @@ export interface OrderItemResponse {
     quantity: number;
     unitPrice: number;
     subtotal: number;
+    /** Ingredient names, as they were when the order was placed. */
+    removedIngredients?: string[];
 }
 
 export interface OrderResponse {
@@ -31,10 +34,11 @@ export interface OrderResponse {
 }
 
 export interface ReceiptResponse {
-    receiptId: number;
-    receiptNumber: string;
+    receiptId?: number;
+    receiptNumber?: string;
     orderId: number;
-    cafeteriaName: string;
+    cafeteriaName?: string;
+    status?: OrderStatus;
     items?: OrderItemResponse[];
     totalAmount: number;
     paymentMethod: "CASH" | string;
@@ -62,10 +66,6 @@ export interface ConfirmPaymentResponse {
     };
 }
 
-/**
- * True when the backend refused an action because the order changed meanwhile (409),
- * e.g. it was accepted or cancelled by someone else. The caller should reload its list.
- */
 export function isConflict(err: unknown): boolean {
     return err instanceof ApiError && err.status === 409;
 }
@@ -73,7 +73,7 @@ export function isConflict(err: unknown): boolean {
 export const ordersApi = {
     // --- Customer APIs ---
     create(payload: CreateOrderRequest, signal?: AbortSignal): Promise<OrderResponse> {
-        return request<OrderResponse>("/api/orders", {
+        return request<OrderResponse>("/api/customer/orders", {
             method: "POST",
             body: payload,
             signal,
@@ -90,7 +90,7 @@ export const ordersApi = {
 
     cancelMyOrder(orderId: number, signal?: AbortSignal): Promise<OrderResponse> {
         return request<OrderResponse>(`/api/orders/${orderId}/cancel`, {
-            method: "PATCH",
+            method: "POST",
             signal,
         });
     },
@@ -104,12 +104,19 @@ export const ordersApi = {
     },
 
     async getReceiptByOrderId(orderId: number, signal?: AbortSignal): Promise<ReceiptResponse> {
-        const receipts = await request<ReceiptResponse[]>("/api/customer/receipts", { signal });
-        const match = receipts.find((r) => r.orderId === orderId);
-        if (!match) {
-            throw new ApiError(404, `Receipt not found for order #${orderId}`);
+        try {
+            return await request<ReceiptResponse>(`/api/orders/${orderId}/receipt`, { signal });
+        } catch {
+            const receipts = await request<ReceiptResponse[]>("/api/customer/receipts", { signal });
+            const match = receipts.find((r) => r.orderId === orderId);
+            if (!match) {
+                throw new ApiError(404, `Receipt not found for order #${orderId}`);
+            }
+            if (!match.receiptId) {
+                return match;
+            }
+            return request<ReceiptResponse>(`/api/customer/receipts/${match.receiptId}`, { signal });
         }
-        return request<ReceiptResponse>(`/api/customer/receipts/${match.receiptId}`, { signal });
     },
 
     getReceipt(orderId: number, signal?: AbortSignal): Promise<ReceiptResponse> {

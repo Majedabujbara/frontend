@@ -22,6 +22,8 @@ export interface StockRecord {
   quantity: number;
   /** Always true in the list: inactive stock is never returned. */
   stockActive: boolean;
+  /** Whether the employee chose to show this product on the customer menu. */
+  visibleOnMenu: boolean;
 }
 
 export interface AddStockRequest {
@@ -34,6 +36,10 @@ export interface AddStockRequest {
 export interface ReplenishStockRequest {
   /** Whole number ≥ 1 and ≤ 10000, added to the current quantity. */
   quantity: number;
+}
+
+export interface SetMenuVisibilityRequest {
+  visibleOnMenu: boolean;
 }
 
 export interface StockUpdateHistoryItem {
@@ -64,6 +70,13 @@ export const inventoryApi = {
   /** Returns the record with the new total; 400 if the item was removed from the catalog. */
   replenish: (stockId: number, body: ReplenishStockRequest) =>
       request<StockRecord>(`/api/employee/inventory/${stockId}/replenish`, { method: "POST", body }),
+
+  /** Show or hide a stocked product on the customer menu. */
+  setMenuVisibility: (stockId: number, body: SetMenuVisibilityRequest) =>
+      request<StockRecord>(`/api/employee/inventory/${stockId}/visibility`, {
+        method: "PATCH",
+        body,
+      }),
 
   /** Persisted stock replenishment history for the employee's cafeteria. */
   history: (signal?: AbortSignal) =>
