@@ -62,6 +62,7 @@
   --color-danger-text: var(--badge-danger-text);
 }
 
+/* Base styles */
 @keyframes pageSwapIn {
   0% {
     opacity: 0;
@@ -135,7 +136,7 @@
 
   aside button:hover:not(:disabled) {
     background-color: rgba(255, 255, 255, 0.18) !important;
-    border-color: rgba(245, 233, 220, 0.4) !important;
+    border-color: var(--border) !important;
     color: #ffffff !important;
   }
 

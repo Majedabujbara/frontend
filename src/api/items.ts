@@ -1,11 +1,24 @@
 /**
  * Backend: item/ItemController — /api/admin/items (ADMIN only)
- *
- * Only active items are ever returned. Deleting is a soft delete (active = false),
- * after which the item is no longer listed or retrievable and its name can be reused.
- * There is no endpoint for non-admin roles to read items.
  */
 import { request } from "./http";
+
+export type RecipeUnit = "G" | "KG" | "ML" | "L" | "PCS";
+
+export interface RecipeIngredientInput {
+  ingredientId: number;
+  quantity: number;
+  unit: RecipeUnit;
+  isRemovable: boolean;
+}
+
+export interface RecipeIngredientResponse extends RecipeIngredientInput {
+  name?: string;
+}
+
+export interface UpdateItemRecipeRequest {
+  ingredients: RecipeIngredientInput[];
+}
 
 export interface Item {
   itemId: number;
@@ -14,10 +27,12 @@ export interface Item {
   price: number;
   /** Always true: inactive items are never returned. */
   active: boolean;
-  /** Absolute image URL (max 500 chars), or null when the item has no picture. */
-  imageUrl?: string | null;
   /** Short menu description (max 500 chars). */
   description?: string | null;
+  /** Absolute image URL (max 500 chars), or null when the item has no picture. */
+  imageUrl?: string | null;
+  /** Recipe ingredients (for FE #27/#29 customization). */
+  ingredients?: RecipeIngredientResponse[];
 }
 
 /** Same shape for create and update. */
@@ -33,11 +48,27 @@ export interface ItemRequest {
 }
 
 export const itemsApi = {
-  list: (signal?: AbortSignal) => request<Item[]>("/api/admin/items", { signal }),
-  get: (id: number, signal?: AbortSignal) => request<Item>(`/api/admin/items/${id}`, { signal }),
-  create: (body: ItemRequest) => request<Item>("/api/admin/items", { method: "POST", body }),
+  list: (signal?: AbortSignal) =>
+      request<Item[]>("/api/admin/items", { signal }),
+
+  /** EMPLOYEE read-only catalog of active items (with recipes). */
+  employeeCatalog: (signal?: AbortSignal) =>
+      request<Item[]>("/api/employee/catalog-items", { signal }),
+
+  get: (id: number, signal?: AbortSignal) =>
+      request<Item>(`/api/admin/items/${id}`, { signal }),
+
+  create: (body: ItemRequest) =>
+      request<Item>("/api/admin/items", { method: "POST", body }),
+
   update: (id: number, body: ItemRequest) =>
       request<Item>(`/api/admin/items/${id}`, { method: "PUT", body }),
+
+  /** Set or replace an item's recipe; pass { ingredients: [] } for items without a recipe. */
+  updateRecipe: (itemId: number, body: UpdateItemRecipeRequest) =>
+      request<Item>(`/api/admin/items/${itemId}/recipe`, { method: "PUT", body }),
+
   /** Soft delete (sets active = false). */
-  remove: (id: number) => request<void>(`/api/admin/items/${id}`, { method: "DELETE" }),
+  remove: (id: number) =>
+      request<void>(`/api/admin/items/${id}`, { method: "DELETE" }),
 };

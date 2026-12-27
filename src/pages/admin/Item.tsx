@@ -5,7 +5,6 @@ import { useCurrentUser } from "@/auth/AuthContext";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Dialog } from "@/components/ui/Dialog";
-import { ProductImage } from "@/components/product/ProductImage";
 import { useToast } from "@/components/ui/Toast";
 import { ResourceFormDialog } from "@/components/layout/ResourceFormDialog";
 import { ResourcePage } from "@/components/layout/ResourcePage";
@@ -39,7 +38,7 @@ const fields: FormField<ItemFormValues>[] = [
         required: true,
         minLength: 2,
         maxLength: 120,
-        pattern: "[A-Za-z\\u0600-\\u06FF]{2,}(?: [A-Za-z\\u0600-\\u06FF]+)*",
+        pattern: "[A-Za-z\\u0600-\u06FF]{2,}(?: [A-Za-z\\u0600-\u06FF]+)*",
         title: "Name must contain letters only (no numbers or symbols), with a single space between words.",
         hint: "Letters only, e.g. Chicken Burger.",
     },
@@ -55,7 +54,6 @@ const fields: FormField<ItemFormValues>[] = [
         pattern: "[0-9]{1,3}(?:\\.[0-9]{1,2})?",
         title: "Price must have up to 3 integer digits and 2 decimal places.",
         placeholder: "0.00",
-        hint: "Between 0.01 and 999.99.",
         "data-price": "true",
     },
     {
@@ -101,7 +99,10 @@ export function ItemPage() {
     const columns: Column<Item>[] = [
         {
             header: "Image",
-            cell: (i: Item) => <ProductImage src={i.imageUrl} alt={i.name} className="size-12 rounded-lg" />,
+            cell: (i: Item) => {
+                if (i.imageUrl) return <img src={i.imageUrl} alt={i.name} className="size-12 rounded-lg" />;
+                return <div className="size-12 rounded-lg" />;
+            },
             className: "w-20",
         },
         { header: "Name", cell: (i: Item) => i.name, className: "font-medium" },
@@ -137,14 +138,16 @@ export function ItemPage() {
                             <Button type="button" variant="secondary" onClick={() => setDialog(null)}>
                                 Close
                             </Button>
-                            <Button type="button" onClick={() => setDialog({ kind: "edit", item: dialog.item })}>
-                                Edit
-                            </Button>
+                            <div className="flex gap-2">
+                                <span onClick={() => setDialog({ kind: "edit", item: dialog.item })} className="cursor-pointer text-blue-600 hover:text-blue-800">
+                                    Edit
+                                </span>
+                            </div>
                         </>
                     }
                 >
-                    <ProductImage
-                        src={dialog.item.imageUrl}
+                    <img
+                        src={dialog.item.imageUrl || ""}
                         alt={dialog.item.name}
                         className="mb-4 aspect-video w-full rounded-xl"
                     />
@@ -244,9 +247,7 @@ export function ItemPage() {
                         done(`Deleted ${dialog.item.name}.`);
                     }}
                 >
-                    <p>
-                        Delete <strong>{dialog.item.name}</strong>? It will be removed from menus.
-                    </p>
+                    <p>Delete <strong>{dialog.item.name}</strong>? It will be removed from menus.</p>
                 </ConfirmDialog>
             )}
         </ResourcePage>
