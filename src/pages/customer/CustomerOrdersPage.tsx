@@ -7,7 +7,9 @@ import {
     type OrderStatus,
     type ReceiptResponse,
 } from "@/api/orders";
+import { historyStore } from "@/app/history";
 import { paths } from "@/app/paths";
+import { useCurrentUser } from "@/auth/AuthContext";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -42,6 +44,7 @@ function RemovedIngredientsNote({ ingredients }: { ingredients?: string[] }) {
 }
 
 export function CustomerOrdersPage() {
+    const user = useCurrentUser();
     const toast = useToast();
     const [orders, setOrders] = useState<OrderResponse[]>([]);
     const [loading, setLoading] = useState(true);
@@ -89,6 +92,19 @@ export function CustomerOrdersPage() {
         if (!cancelTarget) return;
         try {
             await ordersApi.cancelMyOrder(cancelTarget.orderId);
+            const itemsText =
+                cancelTarget.items && cancelTarget.items.length > 0
+                    ? ` (${cancelTarget.items.map((i) => `${i.itemName} ×${i.quantity}`).join(", ")})`
+                    : "";
+
+            historyStore.recordCustomerAction({
+                customerEmail: user.email,
+                actionType: "ORDER",
+                order: `#${cancelTarget.orderId}`,
+                orderStatus: "CANCELLED",
+                cafeteriaName: cancelTarget.cafeteriaName,
+                details: `Cancelled Order #${cancelTarget.orderId}${itemsText} — Total: ${formatPrice(cancelTarget.totalAmount)}.`,
+            });
             toast.success(`Order #${cancelTarget.orderId} cancelled successfully.`);
             setCancelTarget(null);
             setReloadKey((k) => k + 1);
