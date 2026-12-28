@@ -92,9 +92,12 @@ export function CafeteriaMenuPage() {
         isAvailable: boolean;
     } | null>(null);
 
-    // Customer removed optional ingredient IDs per itemId
     const [removedIngredientsByItem, setRemovedIngredientsByItem] = useState<Record<number, number[]>>({});
-    const [pendingCardRemove, setPendingCardRemove] = useState<{ itemId: number; removedIngredientIds: number[]; lineName: string } | null>(null);
+    const [pendingCardRemove, setPendingCardRemove] = useState<{
+        itemId: number;
+        removedIngredientIds: number[];
+        lineName: string;
+    } | null>(null);
     const [submittingOrder, setSubmittingOrder] = useState(false);
     const isPaused = cafeteria?.pausedAt != null;
     const [orderError, setOrderError] = useState<string | null>(null);
@@ -168,7 +171,6 @@ export function CafeteriaMenuPage() {
         return () => controller.abort();
     }, [cafeteriaId, user.role, reloadKey]);
 
-    // Reset selection & removed ingredients when switching cafeterias
     useEffect(() => {
         setRemovedIngredientsByItem({});
         setOrderError(null);
@@ -207,7 +209,6 @@ export function CafeteriaMenuPage() {
         });
     }, [user.role, employeeStock, menuItems, catalogById]);
 
-    // Reconcile persisted cart against live menu items
     const { reconcile } = cart;
     useEffect(() => {
         if (!isCustomer || loading || displayedMenuItems.length === 0) return;
@@ -224,16 +225,17 @@ export function CafeteriaMenuPage() {
 
     function addToCart(item: EnrichedMenuItem, id: number, quantity = 1) {
         const maxQty = typeof item.quantity === "number" ? item.quantity : undefined;
-        // Use the pending removals from the card's UI state for this exact itemId
         const pendingRemovals = [...(removedIngredientsByItem[id] ?? [])].sort((a, b) => a - b);
-        // Compute removed ingredient names from the menu item's ingredients based on pending removals
         const menuItem = displayedMenuItems.find(
             (m, idx) => (m.itemId ?? m.id ?? idx) === id,
         );
-        const removedNames = menuItem?.ingredients
-            ?.filter((ing, i) => isIngredientRemovable(ing) && pendingRemovals.includes(getIngredientId(ing, i)))
-            .map((ing) => ing.name) ?? [];
-        // Add to cart with the pending removal set (creates/updates the exact-combo line)
+        const removedNames =
+            menuItem?.ingredients
+                ?.filter(
+                    (ing, i) =>
+                        isIngredientRemovable(ing) && pendingRemovals.includes(getIngredientId(ing, i)),
+                )
+                .map((ing) => ing.name) ?? [];
         const added = cart.add(
             {
                 itemId: id,
@@ -313,7 +315,6 @@ export function CafeteriaMenuPage() {
     function toggleRemoveIngredient(itemId: number, ingredientId: number, removable: boolean) {
         if (!removable) return;
         setOrderError(null);
-        // ONLY toggle the local UI selection; DO NOT call cart.add() here.
         setRemovedIngredientsByItem((prev) => {
             const current = prev[itemId] ?? [];
             const exists = current.includes(ingredientId);
@@ -326,22 +327,47 @@ export function CafeteriaMenuPage() {
         });
     }
 
+    function formatCartLinesSummary(): string {
+        return cart.items
+            .map((line) => {
+                const withoutText =
+                    line.removedIngredientNames && line.removedIngredientNames.length > 0
+                        ? ` (without ${line.removedIngredientNames.join(", ")})`
+                        : "";
+                return `${line.name} ×${line.quantity}${withoutText}`;
+            })
+            .join(", ");
+    }
+
     async function handleQuickOrderWithRemovals() {
         if (cafeteriaId == null || cart.items.length === 0) return;
-        if (isPaused) { toast.error("This cafeteria is currently paused and is not accepting new orders."); return; }
+        if (isPaused) {
+            toast.error("This cafeteria is currently paused and is not accepting new orders.");
+            return;
+        }
         setSubmittingOrder(true);
         setOrderError(null);
+        const itemsSummary = formatCartLinesSummary();
         try {
             const created = await ordersApi.create({
                 cafeteriaId,
                 items: cart.items.map((line) => {
-                    const hasRemoved = line.removedIngredientIds != null && line.removedIngredientIds.length > 0;
+                    const hasRemoved =
+                        line.removedIngredientIds != null && line.removedIngredientIds.length > 0;
                     return {
                         itemId: line.itemId,
                         quantity: line.quantity,
                         ...(hasRemoved ? { removedIngredientIds: line.removedIngredientIds } : {}),
                     };
                 }),
+            });
+            historyStore.recordCustomerAction({
+                customerEmail: user.email,
+                actionType: "ORDER",
+                order: `#${created.orderId}`,
+                orderStatus: created.status ?? "PENDING",
+                cafeteriaName: cafeteria?.name ?? `Cafeteria #${cafeteriaId}`,
+                details: `Placed Order #${created.orderId}${itemsSummary ? `: ${itemsSummary}` : ""} — Total: ${formatPrice(created.totalAmount)}.`,
             });
             cart.clear();
             setRemovedIngredientsByItem({});
@@ -368,9 +394,15 @@ export function CafeteriaMenuPage() {
         .map((line) => {
             const hasRemoved = line.removedIngredientIds != null && line.removedIngredientIds.length > 0;
             if (!hasRemoved) return null;
-            const menuItem = displayedMenuItems.find((m, idx) => (m.itemId ?? m.id ?? idx) === line.itemId);
+            const menuItem = displayedMenuItems.find(
+                (m, idx) => (m.itemId ?? m.id ?? idx) === line.itemId,
+            );
             const names = (menuItem?.ingredients ?? [])
-                .filter((ing, i) => isIngredientRemovable(ing) && line.removedIngredientIds!.includes(getIngredientId(ing, i)))
+                .filter(
+                    (ing, i) =>
+                        isIngredientRemovable(ing) &&
+                        line.removedIngredientIds!.includes(getIngredientId(ing, i)),
+                )
                 .map((ing) => ing.name);
             if (names.length === 0) return null;
             return { itemId: line.itemId, name: line.name, removed: names };
@@ -393,7 +425,11 @@ export function CafeteriaMenuPage() {
                         </Button>
                         {isCustomer && (
                             <>
-                                <Button type="button" variant="secondary" onClick={() => navigate(paths.customerOrders)}>
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    onClick={() => navigate(paths.customerOrders)}
+                                >
                                     My Orders
                                 </Button>
                                 <CartButton count={cart.totalCount} onClick={() => setCartOpen(true)} />
@@ -437,7 +473,9 @@ export function CafeteriaMenuPage() {
                             </p>
                             <p>
                                 <span className="text-muted">Since: </span>
-                                <strong className="font-medium text-ink">{formatDate(cafeteria.createdAt)}</strong>
+                                <strong className="font-medium text-ink">
+                                    {formatDate(cafeteria.createdAt)}
+                                </strong>
                             </p>
                         </div>
                     </section>
@@ -463,9 +501,9 @@ export function CafeteriaMenuPage() {
                                 {displayedMenuItems.map((item, index) => {
                                     const id = item.itemId ?? item.id ?? index;
                                     const isAvailable = resolveMenuAvailability(item, isCustomer);
-                                    // pending removals from the card's UI state (sorted, stable across reconcile)
-                                    const pendingRemovedIds = [...(removedIngredientsByItem[id] ?? [])].sort((a, b) => a - b);
-                                    // exact-combo quantity: count cart lines matching itemId + pendingRemovedIds
+                                    const pendingRemovedIds = [
+                                        ...(removedIngredientsByItem[id] ?? []),
+                                    ].sort((a, b) => a - b);
                                     const qtyInCart = cart.quantityOf(id, pendingRemovedIds);
                                     const atStockLimit =
                                         typeof item.quantity === "number" && qtyInCart >= item.quantity;
@@ -586,7 +624,9 @@ export function CafeteriaMenuPage() {
 
                                                     {isCustomer && isAvailable && ingredients.length > 0 && (
                                                         <div className="mt-3 space-y-1.5">
-                                                            <p className="text-xs font-medium text-muted">Ingredients:</p>
+                                                            <p className="text-xs font-medium text-muted">
+                                                                Ingredients:
+                                                            </p>
                                                             <div className="flex flex-wrap gap-1.5">
                                                                 {ingredients.map((ing, ingIdx) => {
                                                                     const ingId = getIngredientId(ing, ingIdx);
@@ -651,7 +691,11 @@ export function CafeteriaMenuPage() {
                                                                     variant="secondary"
                                                                     onClick={() => {
                                                                         if (qtyInCart === 1) {
-                                                                            setPendingCardRemove({ itemId: id, removedIngredientIds: pendingRemovedIds, lineName: item.name });
+                                                                            setPendingCardRemove({
+                                                                                itemId: id,
+                                                                                removedIngredientIds: pendingRemovedIds,
+                                                                                lineName: item.name,
+                                                                            });
                                                                         } else {
                                                                             cart.setQty(id, qtyInCart - 1, pendingRemovedIds);
                                                                         }
@@ -709,9 +753,20 @@ export function CafeteriaMenuPage() {
                     cart={cart}
                     onClose={() => setCartOpen(false)}
                     onOrdered={(order) => {
+                        const itemsSummary = formatCartLinesSummary();
+                        historyStore.recordCustomerAction({
+                            customerEmail: user.email,
+                            actionType: "ORDER",
+                            order: `#${order.orderId}`,
+                            orderStatus: order.status ?? "PENDING",
+                            cafeteriaName: cafeteria?.name ?? `Cafeteria #${cafeteriaId}`,
+                            details: `Placed Order #${order.orderId}${itemsSummary ? `: ${itemsSummary}` : ""} — Total: ${formatPrice(order.totalAmount)}.`,
+                        });
                         setCartOpen(false);
                         setRemovedIngredientsByItem({});
-                        toast.success(`Order #${order.orderId} placed! Total: ${formatPrice(order.totalAmount)}`);
+                        toast.success(
+                            `Order #${order.orderId} placed! Total: ${formatPrice(order.totalAmount)}`,
+                        );
                         navigate(paths.customerOrders);
                     }}
                 />
@@ -723,7 +778,11 @@ export function CafeteriaMenuPage() {
                     confirmLabel="Remove"
                     confirmVariant="danger"
                     onConfirm={async () => {
-                        cart.setQty(pendingCardRemove.itemId, 0, pendingCardRemove.removedIngredientIds);
+                        cart.setQty(
+                            pendingCardRemove.itemId,
+                            0,
+                            pendingCardRemove.removedIngredientIds,
+                        );
                         setPendingCardRemove(null);
                     }}
                     onClose={() => setPendingCardRemove(null)}
@@ -741,7 +800,9 @@ export function CafeteriaMenuPage() {
                         <span>
                             Customized removals selected:{" "}
                             <strong className="text-ink">
-                                {removedSummary.map((r) => `${r.name} (no ${r.removed.join(", ")})`).join(" · ")}
+                                {removedSummary
+                                    .map((r) => `${r.name} (no ${r.removed.join(", ")})`)
+                                    .join(" · ")}
                             </strong>
                         </span>
                         {orderError && <span className="text-danger-text">{orderError}</span>}
@@ -766,7 +827,11 @@ export function CafeteriaMenuPage() {
                     onClose={() => setPreviewItem(null)}
                     footer={
                         <>
-                            <Button type="button" variant="secondary" onClick={() => setPreviewItem(null)}>
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                onClick={() => setPreviewItem(null)}
+                            >
                                 Close
                             </Button>
                             {isCustomer && previewItem.isAvailable && !isPaused && (
@@ -792,7 +857,9 @@ export function CafeteriaMenuPage() {
                             />
                         )}
                         <p className="font-semibold text-ink">{formatPrice(previewItem.item.price)}</p>
-                        {previewItem.description && <p className="text-muted">{previewItem.description}</p>}
+                        {previewItem.description && (
+                            <p className="text-muted">{previewItem.description}</p>
+                        )}
                         {previewItem.recipeText && (
                             <p className="text-xs text-muted">Recipe: {previewItem.recipeText}</p>
                         )}
