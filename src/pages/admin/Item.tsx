@@ -183,8 +183,8 @@ export function ItemPage() {
     async function handleSaveIngredient(e: SyntheticEvent<HTMLFormElement>) {
         e.preventDefault();
         const trimmedName = ingName.trim();
-        if (trimmedName.length < 2) {
-            setIngFormError("Ingredient name must be at least 2 characters.");
+        if (trimmedName.length < 2 || trimmedName.length > 120 || !/^[A-Za-z\u0600-\u06FF0-9]+(?: [A-Za-z\u0600-\u06FF0-9]+)*$/.test(trimmedName)) {
+            setIngFormError("Ingredient name must be 2-120 characters: letters and numbers only, with a single space between words.");
             return;
         }
         const buyPriceText = ingBuyPrice.trim();
@@ -727,7 +727,7 @@ export function ItemPage() {
                         <label className="mb-1 block text-xs font-medium text-muted">Name</label>
                         <input
                             type="text"
-                            value={ingName}
+                            maxLength={120} value={ingName}
                             onChange={(e) => setIngName(e.target.value)}
                             placeholder="Mozzarella Cheese"
                             className="w-full rounded-xl border border-(--line) bg-white px-3 py-2 text-sm text-ink"
@@ -902,8 +902,8 @@ const INGREDIENT_EDIT_FIELDS: readonly FormField<IngredientEditValues>[] = [
         required: true,
         minLength: 2,
         maxLength: 120,
-        pattern: "[A-Za-z\\u0600-\\u06FF]{2,}(?: [A-Za-z\\u0600-\\u06FF]+)*",
-        title: "Name must contain letters only (no numbers or symbols), with a single space between words.",
+        pattern: "[A-Za-z\\u0600-\\u06FF0-9]+(?: [A-Za-z\\u0600-\\u06FF0-9]+)*",
+        title: "Name must contain letters and numbers only, with a single space between words.",
     },
     {
         name: "baseUnit",
@@ -948,16 +948,28 @@ function IngredientEditDialog({
     onClose: () => void;
     onSaved: (updated: Ingredient, quantityAdded: number) => void;
 }) {
+    const maxAddQuantity = Math.max(0, 99999999999.999 - ingredient.stockQuantity);
+    const fields: readonly FormField<IngredientEditValues>[] = INGREDIENT_EDIT_FIELDS.map((field) =>
+        field.name === "quantity"
+            ? {
+                  ...field,
+                  max: maxAddQuantity,
+                  disabled: maxAddQuantity <= 0,
+                  hint: `Current stock: ${ingredient.stockQuantity} ${ingredient.baseUnit}. Max add: ${maxAddQuantity}.`,
+              }
+            : field,
+    );
+
     return (
         <ResourceFormDialog
             title={`Edit ingredient — ${ingredient.name}`}
             submitLabel="Save changes"
-            fields={INGREDIENT_EDIT_FIELDS}
+            fields={fields}
             initialValues={{
                 name: ingredient.name,
                 baseUnit: ingredient.baseUnit,
                 buyPrice: String(ingredient.buyPrice),
-                quantity: "0",
+                quantity: "",
             }}
             onSubmit={async (values) => {
                 const trimmedName = values.name.trim();
@@ -966,6 +978,14 @@ function IngredientEditDialog({
                 if (trimmedName.length < 2) throw new Error("Ingredient name must be at least 2 characters.");
                 if (!Number.isFinite(buyPrice) || buyPrice < 0) throw new Error("Buy price must be a valid non-negative number.");
                 if (!Number.isFinite(quantityToAdd) || quantityToAdd < 0) throw new Error("Quantity must be a valid non-negative number.");
+                if (
+                    trimmedName === ingredient.name &&
+                    buyPrice === ingredient.buyPrice &&
+                    values.baseUnit === ingredient.baseUnit &&
+                    quantityToAdd === 0
+                ) {
+                    throw new Error("No changes to save.");
+                }
                 const updated = await ingredientsApi.adminUpdate(ingredient.ingredientId, {
                     name: trimmedName,
                     baseUnit: values.baseUnit as IngredientBaseUnit,
