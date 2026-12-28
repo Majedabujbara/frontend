@@ -183,21 +183,22 @@ export function ItemPage() {
     async function handleSaveIngredient(e: SyntheticEvent<HTMLFormElement>) {
         e.preventDefault();
         const trimmedName = ingName.trim();
-        const buyPrice = roundDecimal(ingBuyPrice, 2);
-        const stockQuantity = roundDecimal(ingStockQty, 3);
-
-        if (trimmedName.length < 2) {
-            setIngFormError("Ingredient name must be at least 2 characters.");
+        if (trimmedName.length < 2 || trimmedName.length > 120 || !/^[A-Za-z\u0600-\u06FF0-9]+(?: [A-Za-z\u0600-\u06FF0-9]+)*$/.test(trimmedName)) {
+            setIngFormError("Ingredient name must be 2-120 characters: letters and numbers only, with a single space between words.");
             return;
         }
-        if (!Number.isFinite(buyPrice) || buyPrice < 0) {
-            setIngFormError("Buy price must be a valid non-negative number.");
+        const buyPriceText = ingBuyPrice.trim();
+        const stockQuantityText = ingStockQty.trim();
+        if (!/^\d{1,8}(\.\d{1,2})?$/.test(buyPriceText)) {
+            setIngFormError("Buy price must have up to 8 integer digits and 2 decimal places.");
             return;
         }
-        if (!Number.isFinite(stockQuantity) || stockQuantity < 0) {
-            setIngFormError("Quantity must be a valid non-negative number.");
+        if (stockQuantityText !== "" && !/^\d{1,11}(\.\d{1,3})?$/.test(stockQuantityText)) {
+            setIngFormError("Quantity must have up to 11 integer digits and 3 decimal places.");
             return;
         }
+        const buyPrice = Number(buyPriceText);
+        const stockQuantity = stockQuantityText === "" ? 0 : Number(stockQuantityText);
         if (stockQuantity > MAX_QUANTITY) {
             setIngFormError("Quantity is too large.");
             return;
@@ -337,7 +338,12 @@ export function ItemPage() {
                 setRecipeError("Please select a valid ingredient for every recipe row.");
                 return;
             }
-            const parsedQuantity = roundDecimal(row.quantity, 3);
+            const quantityText = row.quantity.trim();
+            if (!/^\d{1,9}(\.\d{1,3})?$/.test(quantityText)) {
+                setRecipeError("Quantity required must have up to 9 integer digits and 3 decimal places.");
+                return;
+            }
+            const parsedQuantity = Number(quantityText);
             if (!Number.isFinite(parsedQuantity) || parsedQuantity <= 0) {
                 setRecipeError("Quantity required must be greater than 0.");
                 return;
@@ -354,7 +360,7 @@ export function ItemPage() {
             await itemsApi.updateRecipe(dialog.item.itemId, {
                 ingredients: recipeRows.map((r) => ({
                     ingredientId: Number(r.ingredientId),
-                    quantity: roundDecimal(r.quantity, 3),
+                    quantity: Number(r.quantity.trim()),
                     unit: r.unit,
                     isRemovable: Boolean(r.isRemovable),
                 })),
@@ -721,7 +727,7 @@ export function ItemPage() {
                         <label className="mb-1 block text-xs font-medium text-muted">Name</label>
                         <input
                             type="text"
-                            value={ingName}
+                            maxLength={120} value={ingName}
                             onChange={(e) => setIngName(e.target.value)}
                             placeholder="Mozzarella Cheese"
                             className="w-full rounded-xl border border-(--line) bg-white px-3 py-2 text-sm text-ink"
@@ -896,8 +902,8 @@ const INGREDIENT_EDIT_FIELDS: readonly FormField<IngredientEditValues>[] = [
         required: true,
         minLength: 2,
         maxLength: 120,
-        pattern: "[A-Za-z\\u0600-\\u06FF]{2,}(?: [A-Za-z\\u0600-\\u06FF]+)*",
-        title: "Name must contain letters only (no numbers or symbols), with a single space between words.",
+        pattern: "[A-Za-z\\u0600-\\u06FF0-9]+(?: [A-Za-z\\u0600-\\u06FF0-9]+)*",
+        title: "Name must contain letters and numbers only, with a single space between words.",
     },
     {
         name: "baseUnit",
@@ -916,14 +922,20 @@ const INGREDIENT_EDIT_FIELDS: readonly FormField<IngredientEditValues>[] = [
         type: "number",
         required: true,
         min: 0,
+        max: 99999999.99,
         step: 0.01,
+        pattern: "[0-9]{1,8}(?:\\.[0-9]{1,2})?",
+        title: "Buy price must have up to 8 integer digits and 2 decimal places.",
     },
     {
         name: "quantity",
         label: "Add quantity",
         type: "number",
         min: 0,
-        step: 1,
+        max: 99999999999.999,
+        step: 0.001,
+        pattern: "[0-9]{1,11}(?:\\.[0-9]{1,3})?",
+        title: "Quantity must have up to 11 integer digits and 3 decimal places.",
     },
 ];
 
@@ -936,16 +948,28 @@ function IngredientEditDialog({
     onClose: () => void;
     onSaved: (updated: Ingredient, quantityAdded: number) => void;
 }) {
+    const maxAddQuantity = Math.max(0, 99999999999.999 - ingredient.stockQuantity);
+    const fields: readonly FormField<IngredientEditValues>[] = INGREDIENT_EDIT_FIELDS.map((field) =>
+        field.name === "quantity"
+            ? {
+                  ...field,
+                  max: maxAddQuantity,
+                  disabled: maxAddQuantity <= 0,
+                  hint: `Current stock: ${ingredient.stockQuantity} ${ingredient.baseUnit}. Max add: ${maxAddQuantity}.`,
+              }
+            : field,
+    );
+
     return (
         <ResourceFormDialog
             title={`Edit ingredient — ${ingredient.name}`}
             submitLabel="Save changes"
-            fields={INGREDIENT_EDIT_FIELDS}
+            fields={fields}
             initialValues={{
                 name: ingredient.name,
                 baseUnit: ingredient.baseUnit,
                 buyPrice: String(ingredient.buyPrice),
-                quantity: "0",
+                quantity: "",
             }}
             onSubmit={async (values) => {
                 const trimmedName = values.name.trim();
@@ -954,6 +978,14 @@ function IngredientEditDialog({
                 if (trimmedName.length < 2) throw new Error("Ingredient name must be at least 2 characters.");
                 if (!Number.isFinite(buyPrice) || buyPrice < 0) throw new Error("Buy price must be a valid non-negative number.");
                 if (!Number.isFinite(quantityToAdd) || quantityToAdd < 0) throw new Error("Quantity must be a valid non-negative number.");
+                if (
+                    trimmedName === ingredient.name &&
+                    buyPrice === ingredient.buyPrice &&
+                    values.baseUnit === ingredient.baseUnit &&
+                    quantityToAdd === 0
+                ) {
+                    throw new Error("No changes to save.");
+                }
                 const updated = await ingredientsApi.adminUpdate(ingredient.ingredientId, {
                     name: trimmedName,
                     baseUnit: values.baseUnit as IngredientBaseUnit,
