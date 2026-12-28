@@ -397,7 +397,7 @@ export function InventoryPage() {
                                             const isActive = row.active ?? row.deletedAt == null;
                                             const isBusy = busyIngredientId === row.ingredientId;
                                             return (
-                                                <tr key={row.cafeteriaIngredientId ?? row.ingredientId ?? idx}>
+                                                <tr key={`${row.cafeteriaIngredientId ?? row.ingredientId ?? idx}-${idx}`}>
                                                     <td className="px-3 py-2 font-medium text-ink">
                                                         {row.ingredientName}
                                                     </td>

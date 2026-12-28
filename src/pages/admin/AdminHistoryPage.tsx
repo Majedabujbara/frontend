@@ -19,6 +19,7 @@ const ACTION_TYPES = [
     "TRANSFER_OUT",
     "TRANSFER_IN",
     "ORDER_DEDUCTION",
+    "ORDER_CANCEL_RESTORE",
 ] as const;
 
 function actionButtonStyle(action: string): string {
@@ -33,6 +34,7 @@ function actionButtonStyle(action: string): string {
         case "STOCK_PULLED":
         case "CENTRAL_ADJUSTMENT":
         case "TRANSFER_IN":
+        case "ORDER_CANCEL_RESTORE":
             return "border-emerald-200 bg-emerald-50 text-emerald-700";
         case "ASSIGN":
         case "CAFETERIA_REASSIGNED":
@@ -94,8 +96,10 @@ export function AdminHistoryPage() {
         return () => controller.abort();
     }, [isAdmin, activeTab, loadIngredientAuditLogs]);
 
-    // The backend returns the full history, so the filters run here
-    const visibleIngredientLogs = ingredientLogs.filter((log) => {
+    // The backend returns the full history, so the filters run here.
+    // Dedupe by movementId defensively: duplicate ids would break React row keys.
+    const uniqueIngredientLogs = [...new Map(ingredientLogs.map((log) => [log.movementId, log])).values()];
+    const visibleIngredientLogs = uniqueIngredientLogs.filter((log) => {
         const day = log.updatedAt.slice(0, 10);
         return (
             (!cafeteriaFilter.trim() || log.cafeteriaId === Number(cafeteriaFilter)) &&
@@ -104,6 +108,8 @@ export function AdminHistoryPage() {
             (!toDateFilter || day <= toDateFilter)
         );
     });
+
+    const hasDiscarded = visibleIngredientLogs.some((log) => (log.discardedQuantity ?? 0) > 0);
 
     const adminEntries = historyStore.getAdminEntries();
     const allEmployeeAndCafeteriaEntries = historyStore.getEmployeeEntries();
@@ -151,7 +157,13 @@ export function AdminHistoryPage() {
                     <Button
                         type="button"
                         variant={activeTab === "ingredients" ? "primary" : "secondary"}
-                        onClick={() => setActiveTab("ingredients")}
+                        onClick={() => {
+                            setActiveTab("ingredients");
+                            setCafeteriaFilter("");
+                            setActionTypeFilter("ALL");
+                            setFromDateFilter("");
+                            setToDateFilter("");
+                        }}
                     >
                         Ingredient stock updates ({ingredientLogs.length})
                     </Button>
@@ -248,6 +260,7 @@ export function AdminHistoryPage() {
                                     <th className="px-4 py-3">Before</th>
                                     <th className="px-4 py-3">After</th>
                                     <th className="px-4 py-3">Unit</th>
+                                    {hasDiscarded && <th className="px-4 py-3">Discarded</th>}
                                 </tr>
                                 </thead>
                                 <tbody className="divide-y divide-(--line)">
@@ -272,6 +285,11 @@ export function AdminHistoryPage() {
                                             {log.newQuantity}
                                         </td>
                                         <td className="px-4 py-3 text-muted">{log.unit}</td>
+                                        {hasDiscarded && (
+                                            <td className="px-4 py-3 font-semibold text-rose-700 tabular-nums">
+                                                {(log.discardedQuantity ?? 0) > 0 ? log.discardedQuantity : "—"}
+                                            </td>
+                                        )}
                                     </tr>
                                 ))}
                                 </tbody>

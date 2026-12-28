@@ -6,7 +6,8 @@ export type IngredientMovementType =
     | "CENTRAL_ADJUSTMENT"
     | "TRANSFER_OUT"
     | "TRANSFER_IN"
-    | "ORDER_DEDUCTION";
+    | "ORDER_DEDUCTION"
+    | "ORDER_CANCEL_RESTORE";
 
 export interface Ingredient {
     ingredientId: number;
@@ -73,6 +74,7 @@ export interface IngredientStockUpdateLog {
     performedByName: string;
     orderId: number | null;
     updatedAt: string;
+    discardedQuantity: number;
 }
 
 export const ingredientsApi = {

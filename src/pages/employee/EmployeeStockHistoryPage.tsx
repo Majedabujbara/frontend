@@ -29,9 +29,9 @@ export function EmployeeStockHistoryPage() {
                     ? ingredientsApi.cafeteriaAuditLogs(user.cafeteriaId, signal)
                     : Promise.resolve([]),
             ]);
-            setEntries(historyRows);
+            setEntries([...new Map(historyRows.map((entry) => [entry.stockUpdateId, entry])).values()]);
             setCurrentStock(stockRows);
-            setIngredientLogs(Array.isArray(ingLogs) ? ingLogs : []);
+            setIngredientLogs(Array.isArray(ingLogs) ? [...new Map(ingLogs.map((log) => [log.movementId, log])).values()] : []);
         } catch (err) {
             if ((err as { name?: string })?.name === "AbortError") return;
             setError(
@@ -49,6 +49,8 @@ export function EmployeeStockHistoryPage() {
         void syncData(controller.signal);
         return () => controller.abort();
     }, [syncData]);
+
+    const hasDiscarded = ingredientLogs.some((log) => (log.discardedQuantity ?? 0) > 0);
 
     return (
         <section className="space-y-8 p-6">
@@ -148,6 +150,7 @@ export function EmployeeStockHistoryPage() {
                             <th className="px-3 py-2">Before</th>
                             <th className="px-3 py-2">After</th>
                             <th className="px-3 py-2">Unit</th>
+                                    {hasDiscarded && <th className="px-3 py-2">Discarded</th>}
                         </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
@@ -172,6 +175,11 @@ export function EmployeeStockHistoryPage() {
                                     <td className="px-3 py-2 text-slate-700">{log.previousQuantity}</td>
                                     <td className="px-3 py-2 font-semibold text-slate-900">{log.newQuantity}</td>
                                     <td className="px-3 py-2 text-slate-600">{log.unit}</td>
+                                    {hasDiscarded && (
+                                        <td className="px-3 py-2 font-semibold text-rose-700 tabular-nums">
+                                            {(log.discardedQuantity ?? 0) > 0 ? log.discardedQuantity : "—"}
+                                        </td>
+                                    )}
                                 </tr>
                             ))
                         )}
