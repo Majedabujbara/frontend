@@ -135,11 +135,7 @@ export function CustomerReceiptsPage() {
                                 </div>
 
                                 <div className="mt-4 flex justify-end border-t border-(--line) pt-3">
-                                    <Button
-                                        type="button"
-                                        variant="secondary"
-                                        onClick={() => setSelectedReceipt(rcp)}
-                                    >
+                                    <Button type="button" variant="secondary" onClick={() => setSelectedReceipt(rcp)}>
                                         View Details
                                     </Button>
                                 </div>
