@@ -21,7 +21,6 @@ import {
     formatPrice,
     isPartialDecimal,
     normalizeDecimalInput,
-    roundDecimal,
 } from "@/lib/format";
 import { useAsync } from "@/lib/useAsync";
 import { AddStockDialog } from "./AddStockDialog";
@@ -115,9 +114,10 @@ export function InventoryPage() {
         e.preventDefault();
         if (user.cafeteriaId == null) return;
         const ingredientId = Number(selectedIngredientId);
-        const quantity = roundDecimal(pullQuantity, 3);
-        if (!Number.isFinite(ingredientId) || ingredientId <= 0 || !Number.isFinite(quantity) || quantity <= 0) {
-            setIngredientActionError("Please select an ingredient and enter a valid positive quantity.");
+        const quantityText = pullQuantity.trim();
+        const quantity = Number(quantityText);
+        if (!Number.isFinite(ingredientId) || ingredientId <= 0 || !/^\d{1,11}(\.\d{1,3})?$/.test(quantityText) || quantity <= 0) {
+            setIngredientActionError("Quantity must be positive with up to 11 integer digits and 3 decimal places.");
             return;
         }
         const selectedIngredient = adminIngredients.find((ing) => ing.ingredientId === ingredientId);

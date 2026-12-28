@@ -183,21 +183,22 @@ export function ItemPage() {
     async function handleSaveIngredient(e: SyntheticEvent<HTMLFormElement>) {
         e.preventDefault();
         const trimmedName = ingName.trim();
-        const buyPrice = roundDecimal(ingBuyPrice, 2);
-        const stockQuantity = roundDecimal(ingStockQty, 3);
-
         if (trimmedName.length < 2) {
             setIngFormError("Ingredient name must be at least 2 characters.");
             return;
         }
-        if (!Number.isFinite(buyPrice) || buyPrice < 0) {
-            setIngFormError("Buy price must be a valid non-negative number.");
+        const buyPriceText = ingBuyPrice.trim();
+        const stockQuantityText = ingStockQty.trim();
+        if (!/^\d{1,8}(\.\d{1,2})?$/.test(buyPriceText)) {
+            setIngFormError("Buy price must have up to 8 integer digits and 2 decimal places.");
             return;
         }
-        if (!Number.isFinite(stockQuantity) || stockQuantity < 0) {
-            setIngFormError("Quantity must be a valid non-negative number.");
+        if (stockQuantityText !== "" && !/^\d{1,11}(\.\d{1,3})?$/.test(stockQuantityText)) {
+            setIngFormError("Quantity must have up to 11 integer digits and 3 decimal places.");
             return;
         }
+        const buyPrice = Number(buyPriceText);
+        const stockQuantity = stockQuantityText === "" ? 0 : Number(stockQuantityText);
         if (stockQuantity > MAX_QUANTITY) {
             setIngFormError("Quantity is too large.");
             return;
@@ -337,7 +338,12 @@ export function ItemPage() {
                 setRecipeError("Please select a valid ingredient for every recipe row.");
                 return;
             }
-            const parsedQuantity = roundDecimal(row.quantity, 3);
+            const quantityText = row.quantity.trim();
+            if (!/^\d{1,9}(\.\d{1,3})?$/.test(quantityText)) {
+                setRecipeError("Quantity required must have up to 9 integer digits and 3 decimal places.");
+                return;
+            }
+            const parsedQuantity = Number(quantityText);
             if (!Number.isFinite(parsedQuantity) || parsedQuantity <= 0) {
                 setRecipeError("Quantity required must be greater than 0.");
                 return;
@@ -354,7 +360,7 @@ export function ItemPage() {
             await itemsApi.updateRecipe(dialog.item.itemId, {
                 ingredients: recipeRows.map((r) => ({
                     ingredientId: Number(r.ingredientId),
-                    quantity: roundDecimal(r.quantity, 3),
+                    quantity: Number(r.quantity.trim()),
                     unit: r.unit,
                     isRemovable: Boolean(r.isRemovable),
                 })),
@@ -916,14 +922,20 @@ const INGREDIENT_EDIT_FIELDS: readonly FormField<IngredientEditValues>[] = [
         type: "number",
         required: true,
         min: 0,
+        max: 99999999.99,
         step: 0.01,
+        pattern: "[0-9]{1,8}(?:\\.[0-9]{1,2})?",
+        title: "Buy price must have up to 8 integer digits and 2 decimal places.",
     },
     {
         name: "quantity",
         label: "Add quantity",
         type: "number",
         min: 0,
-        step: 1,
+        max: 99999999999.999,
+        step: 0.001,
+        pattern: "[0-9]{1,11}(?:\\.[0-9]{1,3})?",
+        title: "Quantity must have up to 11 integer digits and 3 decimal places.",
     },
 ];
 
