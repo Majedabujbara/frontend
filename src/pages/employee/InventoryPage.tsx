@@ -42,7 +42,12 @@ function sortStock(stock: StockRecord[]): StockRecord[] {
     );
 }
 
-/** Converts a quantity from cafeteria ingredient baseUnit to recipe unit safely. */
+/**
+ * Converts a quantity from cafeteria ingredient baseUnit to recipe unit safely.
+ * Mirrors backend IngredientUnit.convertTo: same-category conversions via base-unit
+ * factors (KG=1000, G=1, L=1000, ML=1, PCS=1) in both directions; cross-category
+ * conversions (e.g., ML vs KG or PCS vs G) return null.
+ */
 function convertStockToRecipeUnit(
     quantity: number,
     fromUnit: IngredientBaseUnit,
@@ -51,11 +56,18 @@ function convertStockToRecipeUnit(
     if (!Number.isFinite(quantity) || quantity < 0) return null;
     if ((fromUnit as string) === (toUnit as string)) return quantity;
 
-    if (fromUnit === "KG" && toUnit === "G") return quantity * 1000;
-    if (fromUnit === "L" && toUnit === "ML") return quantity * 1000;
-
-    // Different unit categories (e.g., ML vs KG or PCS vs G) cannot be converted safely
-    return null;
+    const factors: Record<string, number> = { KG: 1000, G: 1, L: 1000, ML: 1, PCS: 1 };
+    const categories: Record<string, string> = {
+        KG: "MASS",
+        G: "MASS",
+        L: "VOLUME",
+        ML: "VOLUME",
+        PCS: "COUNT",
+    };
+    const fromFactor = factors[fromUnit];
+    const toFactor = factors[toUnit];
+    if (fromFactor == null || toFactor == null || categories[fromUnit] !== categories[toUnit]) return null;
+    return (quantity * fromFactor) / toFactor;
 }
 
 function computeMaxCraftableQuantity(
@@ -86,7 +98,7 @@ function computeMaxCraftableQuantity(
         const convertedStock = convertStockToRecipeUnit(stockRow.quantity, stockRow.baseUnit, req.unit);
         if (convertedStock == null) return 0;
 
-        const possibleForThisIngredient = Math.floor(convertedStock / req.quantity);
+        const possibleForThisIngredient = Math.floor(convertedStock / req.quantity + 1e-9);
         if (possibleForThisIngredient < minUnits) {
             minUnits = possibleForThisIngredient;
         }
