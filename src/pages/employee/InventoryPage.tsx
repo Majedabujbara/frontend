@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useState, type SyntheticEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type SyntheticEvent } from "react";
 import { historyStore } from "@/app/history";
 import { cafeteriasApi } from "@/api/cafeterias";
 import {
     ingredientsApi,
     type CafeteriaIngredientStock,
     type CentralIngredient,
+    type IngredientBaseUnit,
 } from "@/api/ingredients";
 import { inventoryApi, type StockRecord } from "@/api/inventory";
-import type { Item } from "@/api/items";
+import { itemsApi, type Item, type RecipeIngredientResponse, type RecipeUnit } from "@/api/items";
 import { useCurrentUser } from "@/auth/AuthContext";
 import { Alert } from "@/components/ui/Alert";
 import { AsyncView } from "@/components/ui/AsyncView";
@@ -29,6 +30,7 @@ import { ReplenishDialog } from "./ReplenishDialog";
 interface InventoryData {
     stock: StockRecord[];
     available: Item[];
+    catalogItems: Item[];
     cafeteriaName: string | null;
 }
 
@@ -38,6 +40,71 @@ function sortStock(stock: StockRecord[]): StockRecord[] {
             Number(b.itemActiveInCatalog) - Number(a.itemActiveInCatalog) ||
             a.itemName.localeCompare(b.itemName),
     );
+}
+
+/**
+ * Converts a quantity from cafeteria ingredient baseUnit to recipe unit safely.
+ * Mirrors backend IngredientUnit.convertTo: same-category conversions via base-unit
+ * factors (KG=1000, G=1, L=1000, ML=1, PCS=1) in both directions; cross-category
+ * conversions (e.g., ML vs KG or PCS vs G) return null.
+ */
+function convertStockToRecipeUnit(
+    quantity: number,
+    fromUnit: IngredientBaseUnit,
+    toUnit: RecipeUnit,
+): number | null {
+    if (!Number.isFinite(quantity) || quantity < 0) return null;
+    if ((fromUnit as string) === (toUnit as string)) return quantity;
+
+    const factors: Record<string, number> = { KG: 1000, G: 1, L: 1000, ML: 1, PCS: 1 };
+    const categories: Record<string, string> = {
+        KG: "MASS",
+        G: "MASS",
+        L: "VOLUME",
+        ML: "VOLUME",
+        PCS: "COUNT",
+    };
+    const fromFactor = factors[fromUnit];
+    const toFactor = factors[toUnit];
+    if (fromFactor == null || toFactor == null || categories[fromUnit] !== categories[toUnit]) return null;
+    return (quantity * fromFactor) / toFactor;
+}
+
+function computeMaxCraftableQuantity(
+    recipeIngredients: RecipeIngredientResponse[],
+    cafeteriaIngredients: CafeteriaIngredientStock[],
+): number {
+    if (recipeIngredients.length === 0) return 0;
+
+    const activeStockByIngredientId = new Map<number, CafeteriaIngredientStock>();
+    for (const row of cafeteriaIngredients) {
+        const isActive = row.active ?? row.deletedAt == null;
+        if (!isActive) continue;
+        const existing = activeStockByIngredientId.get(row.ingredientId);
+        if (!existing) {
+            activeStockByIngredientId.set(row.ingredientId, { ...row });
+        } else if (existing.baseUnit === row.baseUnit) {
+            existing.quantity += row.quantity;
+        }
+    }
+
+    let minUnits = Infinity;
+
+    for (const req of recipeIngredients) {
+        if (!Number.isFinite(req.quantity) || req.quantity <= 0) return 0;
+        const stockRow = activeStockByIngredientId.get(req.ingredientId);
+        if (!stockRow) return 0;
+
+        const convertedStock = convertStockToRecipeUnit(stockRow.quantity, stockRow.baseUnit, req.unit);
+        if (convertedStock == null) return 0;
+
+        const possibleForThisIngredient = Math.floor(convertedStock / req.quantity + 1e-9);
+        if (possibleForThisIngredient < minUnits) {
+            minUnits = possibleForThisIngredient;
+        }
+    }
+
+    return Number.isFinite(minUnits) ? Math.max(0, minUnits) : 0;
 }
 
 export function InventoryPage() {
@@ -57,9 +124,10 @@ export function InventoryPage() {
 
     const state = useAsync<InventoryData>(
         async (signal) => {
-            const [stock, available, cafeteria] = await Promise.all([
+            const [stock, available, catalogItems, cafeteria] = await Promise.all([
                 inventoryApi.list(signal),
                 inventoryApi.availableItems(signal),
+                itemsApi.employeeCatalog(signal).catch(() => [] as Item[]),
                 user.cafeteriaId != null
                     ? cafeteriasApi.myCafeteria(signal).catch(() => null)
                     : null,
@@ -67,11 +135,23 @@ export function InventoryPage() {
             return {
                 stock: sortStock(stock),
                 available,
+                catalogItems: Array.isArray(catalogItems) ? catalogItems : [],
                 cafeteriaName: cafeteria?.name ?? null,
             };
         },
         [user.cafeteriaId],
     );
+
+    const recipeMap = useMemo(() => {
+        const map = new Map<number, RecipeIngredientResponse[]>();
+        const items = state.status === "success" ? state.data.catalogItems : [];
+        for (const item of items) {
+            if (Array.isArray(item.ingredients) && item.ingredients.length > 0) {
+                map.set(item.itemId, item.ingredients);
+            }
+        }
+        return map;
+    }, [state]);
 
     const cafeteriaDisplayName =
         state.status === "success"
@@ -216,21 +296,35 @@ export function InventoryPage() {
         { header: "Price", cell: (s) => formatPrice(s.itemPrice) },
         {
             header: "Quantity",
-            cell: (s) =>
-                s.quantity === 0 ? (
+            cell: (s) => {
+                const recipe = recipeMap.get(s.itemId);
+                const hasRecipe = Boolean(recipe && recipe.length > 0);
+                const displayQuantity = hasRecipe
+                    ? computeMaxCraftableQuantity(recipe!, cafeteriaIngredients)
+                    : s.quantity;
+
+                return displayQuantity === 0 ? (
                     <span className="rounded-lg border border-rose-300 bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-800">
                         Out of stock
                     </span>
                 ) : (
-                    <span className="font-semibold">{s.quantity}</span>
-                ),
+                    <span className="font-semibold">{displayQuantity}</span>
+                );
+            },
         },
         {
             header: "Actions",
             headerClassName: "text-center",
             className: "text-center",
-            cell: (s) =>
-                s.itemActiveInCatalog ? (
+            cell: (s) => {
+                const recipe = recipeMap.get(s.itemId);
+                const hasRecipe = Boolean(recipe && recipe.length > 0);
+
+                if (hasRecipe) {
+                    return <span className="text-xs text-muted">From recipe</span>;
+                }
+
+                return s.itemActiveInCatalog ? (
                     <button
                         type="button"
                         onClick={() => setReplenishing(s)}
@@ -240,7 +334,8 @@ export function InventoryPage() {
                     </button>
                 ) : (
                     <span className="text-xs text-muted">Sell remaining only</span>
-                ),
+                );
+            },
         },
     ];
 
@@ -303,8 +398,9 @@ export function InventoryPage() {
                         />
 
                         <p className="mt-3 text-xs text-muted">
-                            Prices come from the shared catalog. Quantities can only be added here, never lowered.
-                            New products are hidden from the customer menu until you enable them on the Menu page.
+                            Prices come from the shared catalog. Standalone item quantities can only be added here,
+                            never lowered; recipe items reflect available ingredient stock. New products are hidden
+                            from the customer menu until you enable them on the Menu page.
                         </p>
 
                         <section className="mt-8 space-y-4 rounded-2xl border border-(--line) bg-white p-5 shadow-xs">
@@ -406,15 +502,15 @@ export function InventoryPage() {
                                                     </td>
                                                     <td className="px-3 py-2 text-muted">{row.baseUnit}</td>
                                                     <td className="px-3 py-2">
-                                                            <span
-                                                                className={`rounded-lg border px-2 py-0.5 text-xs font-semibold ${
-                                                                    isActive
-                                                                        ? "border-emerald-300 bg-emerald-50 text-emerald-700"
-                                                                        : "border-rose-300 bg-rose-100 text-rose-800"
-                                                                }`}
-                                                            >
-                                                                {isActive ? "Active" : "Inactive"}
-                                                            </span>
+                                                        <span
+                                                            className={`rounded-lg border px-2 py-0.5 text-xs font-semibold ${
+                                                                isActive
+                                                                    ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                                                                    : "border-rose-300 bg-rose-100 text-rose-800"
+                                                            }`}
+                                                        >
+                                                            {isActive ? "Active" : "Inactive"}
+                                                        </span>
                                                     </td>
                                                     <td className="px-3 py-2 text-right">
                                                         <Button
