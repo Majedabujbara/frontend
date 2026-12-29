@@ -215,7 +215,7 @@ export function CustomerOrdersPage() {
                                 {order.items && order.items.length > 0 && (
                                     <ul className="mt-3 space-y-1.5 border-t border-(--line) pt-3 text-xs text-muted">
                                         {order.items.map((item, idx) => (
-                                            <li key={item.itemId ?? idx} className="py-0.5">
+                                            <li key={`${item.itemId ?? idx}-${idx}`} className="py-0.5">
                                                 <div className="flex justify-between">
                                                     <span>
                                                         {item.itemName} × {item.quantity}
@@ -321,7 +321,7 @@ export function CustomerOrdersPage() {
                                     <div className="rounded-xl border border-(--line)">
                                         {selectedOrder.items.map((item, idx) => (
                                             <div
-                                                key={item.itemId ?? idx}
+                                                key={`${item.itemId ?? idx}-${idx}`}
                                                 className={`flex items-start justify-between px-3 py-2 ${
                                                     idx > 0 ? "border-t border-(--line)" : ""
                                                 }`}
