@@ -596,7 +596,7 @@ export function CafeteriaMenuPage() {
 
                                                                     return (
                                                                         <button
-                                                                            key={ingId}
+                                                                            key={`${ingId}-${ingIdx}`}
                                                                             type="button"
                                                                             disabled={!removable}
                                                                             onClick={() =>

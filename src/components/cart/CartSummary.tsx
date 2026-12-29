@@ -3,6 +3,7 @@ import { ordersApi, type OrderResponse } from "@/api/orders";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import type { Cart } from "@/features/cart/CartContext";
+import { cartLineKeyOf } from "@/features/cart/cartStorage";
 import { formatPrice } from "@/lib/format";
 import { useMutation } from "@/lib/useMutation";
 
@@ -86,7 +87,7 @@ export function CartSummary({
         >
           <ul className="divide-y divide-line">
             {items.map((line) => (
-              <li key={line.itemId} className="flex justify-between gap-3 py-1.5">
+              <li key={cartLineKeyOf(line)} className="flex justify-between gap-3 py-1.5">
                 <span>
                   {line.name} × {line.quantity}
                 </span>
